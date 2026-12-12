@@ -72,6 +72,8 @@ func _apply(model: RunSimulation, operation: Dictionary) -> void:
 			model.setup_navigation()
 		"fire":
 			model.fire_weapon(operation.x, operation.y)
+		"compact":
+			model.compact_entities()
 		"pause":
 			model.toggle_pause()
 		"step":

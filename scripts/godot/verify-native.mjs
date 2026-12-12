@@ -1,3 +1,5 @@
+// The ignored replay file can predate edits to both the reference code and its cases.
+import "./export-combat-cases.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

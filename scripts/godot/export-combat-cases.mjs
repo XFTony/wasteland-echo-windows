@@ -38,6 +38,7 @@ function apply(model, operation) {
       model.obstacles = operation.values.map(rect => ({ ...rect, x: p.x + rect.x, y: p.y + rect.y }));
       model.rebuildObstacleGrid(); model.setupNavigation(); break;
     case "fire": model.fireWeapon(operation.x, operation.y); break;
+    case "compact": model.compactEntities(); break;
     case "pause": model.togglePause(); break;
     case "step":
       if (operation.input) model.setInput(operation.input);
@@ -208,7 +209,9 @@ make("payload-reset-after-reuse",{},[...clean,
     second:{id:13,type:"drifter",x:4,y:5,hp:10,maxHp:10,speed:1,damage:1,radius:2,xp:1,scrapChance:0,color:"#fff",role:"chaser",vx:22,vy:22,hitFlash:5,hitCooldown:5,knockbackVX:33},checkpoint:true},
   {kind:"poolReset",pool:"pickup",first:{id:14,type:"scrap",x:2,y:3,value:2,radius:5},second:{id:15,type:"xp",x:3,y:4,value:3,radius:5,age:99},checkpoint:true}]);
 make("grenade-to-gun-reuses-payload",{weaponId:"slag_launcher"},[...clean,
-  {kind:"fire",x:1,y:0},{kind:"step",system:"projectiles",count:100},{kind:"station"},
+  // End the simulated frame before reuse, just as GameModel.tick does.
+  {kind:"fire",x:1,y:0},{kind:"step",system:"projectiles",count:100,checkpoint:true},
+  {kind:"compact",checkpoint:true},{kind:"station"},
   {kind:"run",values:{scrap:1000}},{kind:"marketOpen"},{kind:"arsenalBuy",id:"scrap_pistol"},
   {kind:"marketClose"},{kind:"fire",x:1,y:0,checkpoint:true}]);
 
