@@ -4,6 +4,7 @@
 
 | 文件 | 原始验收文件 | 含义 |
 |---|---|---|
+| relay-draft.png | output/weapon-relay/screenshots/draft-720.png | 原生接力选取测试，1280×720 |
 | field-supply.png | output/echo-audit/screenshots/signal-support-540.png | 960×540 支援箱与收益预览 |
 | radio-camp.png | output/godot-migration/native-ui/main-720.png | Godot原生主菜单，1280×720 |
 | echo-district.png | output/echo-ground-ui/after/echo-spawn.png | 已认可回声旧城地面、交易站与人物，1280×720 |
