@@ -16,6 +16,7 @@ var startup: StartupView
 var controls := GameInput.new()
 var _qa_capture: bool = false
 var _is_quitting: bool = false
+var _pause_settings_open: bool = false
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func _ready() -> void:
 	session.fullscreen_requested.connect(_toggle_fullscreen)
 	session.run_requested.connect(_start_run)
 	session.startup_requested.connect(_play_startup)
+	session.pause_settings_closed.connect(_close_pause_settings)
 	audio = NativeAudio.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -89,16 +91,21 @@ func _finish_startup() -> void:
 func _physics_process(delta: float) -> void:
 	if simulation == null or world == null or _qa_capture:
 		return
-	if simulation.screen == GameSession.Screen.RUNNING:
+	var advanced: bool = simulation.screen == GameSession.Screen.RUNNING
+	if advanced:
 		simulation.set_input(controls.sample(simulation, world, get_viewport().get_mouse_position()))
 		simulation.tick(delta)
 	var events: Array[Dictionary] = simulation.drain_events()
+	if not advanced and events.is_empty() and not world.viewport_changed():
+		return
 	world.consume(events)
 	audio.consume(events)
 	controls.handle_feedback(events, session.save_data.settings)
-	for event: Dictionary in events:
-		if event.type in ["result", "tutorialComplete", "survivalWave"]:
-			session.store.persist()
+	if simulation.run.result == null:
+		for event: Dictionary in events:
+			if event.type in ["tutorialComplete", "survivalWave"]:
+				session.store.persist()
+				break
 	world.synchronize()
 
 
@@ -127,12 +134,24 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and session != null and not session.save_data.settings.gamepadEnabled:
 		get_viewport().set_input_as_handled()
 		return
+	if session != null and startup == null and not session.pending_binding.is_empty() and event is InputEventKey and event.pressed:
+		if not event.echo:
+			if event.physical_keycode == KEY_ESCAPE:
+				session.action("cancelBinding")
+			else:
+				session.bind_code(GameInput.event_code(event))
+		get_viewport().set_input_as_handled()
+		return
 	controls.capture(event)
+	if _pause_settings_open and event is InputEventJoypadButton and event.pressed:
+		if event.button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK, JOY_BUTTON_START]:
+			session.action("back" if session.pending_binding.is_empty() else "cancelBinding")
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventJoypadButton and event.pressed and simulation == null and session != null:
 		if event.button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK]:
 			if not session.pending_binding.is_empty():
-				session.pending_binding = ""
-				session.changed.emit()
+				session.action("cancelBinding")
 			else:
 				session.action("back")
 			get_viewport().set_input_as_handled()
@@ -147,6 +166,14 @@ func _input(event: InputEvent) -> void:
 			_step_focus(-1 if event.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 			get_viewport().set_input_as_handled()
 			return
+		if startup == null and get_viewport().gui_get_focus_owner() == null and event.button_index in [
+			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT,
+		]:
+			_step_focus(1)
+			get_viewport().set_input_as_handled()
+			return
+	if _pause_settings_open:
+		return
 	if event is InputEventJoypadButton and event.pressed and simulation != null:
 		if event.button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK] and battle != null and battle.show_build_details:
 			battle._emit_action("buildInfo")
@@ -167,7 +194,6 @@ func _input(event: InputEvent) -> void:
 func _start_run(options: Dictionary = {}) -> void:
 	if simulation != null and simulation.run.result == null:
 		simulation.finish_run("retire")
-		session.store.persist()
 	if simulation != null:
 		simulation.release_entities()
 	if world != null:
@@ -184,7 +210,8 @@ func _start_run(options: Dictionary = {}) -> void:
 	world.name = "WorldView"
 	$World.add_child(world)
 	world.configure(simulation, assets, map)
-	var run_options: Dictionary = {"layout": map.current_layout(), "tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
+	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true,
+		"tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
 	run_options.merge(options, true)
 	simulation.start_run(run_options)
 	battle = BattleView.new()
@@ -208,9 +235,9 @@ func _step_focus(direction: int) -> void:
 		if target != null:
 			target.grab_focus()
 		return
-	var candidates: Array[Node] = get_tree().get_nodes_in_group("native_menu_actions") if simulation == null else battle.get_children()
+	var candidates: Array[Node] = menu.get_children() if simulation == null or _pause_settings_open else battle.get_children()
 	for node: Node in candidates:
-		if node is Control and node.is_visible_in_tree() and node.focus_mode != Control.FOCUS_NONE:
+		if node is Control and node.is_visible_in_tree() and node.focus_mode != Control.FOCUS_NONE and not (node is BaseButton and node.disabled):
 			node.grab_focus()
 			return
 
@@ -218,18 +245,44 @@ func _step_focus(direction: int) -> void:
 func _show_state() -> void:
 	if simulation == null:
 		return
+	if session.screen != simulation.screen and simulation.screen in [GameSession.Screen.RESULT_WIN, GameSession.Screen.RESULT_LOSE]:
+		session.store.persist()
 	session.screen = simulation.screen
 	controls.reset()
 	menu.visible = false
+	_pause_settings_open = false
 	if battle != null:
+		battle.show()
 		battle.refresh()
+
+
+func _open_pause_settings() -> void:
+	if simulation.screen != GameSession.Screen.PAUSED or _pause_settings_open:
+		return
+	_pause_settings_open = true
+	battle.hide()
+	session.page = GameSession.Page.SETTINGS
+	session.settings_section = 0
+	session.pending_binding = ""
+	session.message = ""
+	menu.show()
+	session.changed.emit()
+
+
+func _close_pause_settings() -> void:
+	if not _pause_settings_open:
+		return
+	_pause_settings_open = false
+	controls.reset()
+	menu.hide()
+	battle.show()
+	battle.refresh()
 
 
 func _return_to_menu() -> void:
 	if simulation != null:
 		if simulation.run.result == null:
 			simulation.finish_run("retire")
-		session.store.persist()
 		simulation.release_entities()
 		simulation = null
 	if world != null:
@@ -247,6 +300,8 @@ func _return_to_menu() -> void:
 func _handle_action(command: String) -> void:
 	if simulation == null:
 		return
+	var previous_screen: GameSession.Screen = simulation.screen
+	var previous_battle: BattleView = battle
 	var parts: PackedStringArray = command.split(":", true, 1)
 	var value: String = parts[1] if parts.size() > 1 else ""
 	match parts[0]:
@@ -256,25 +311,47 @@ func _handle_action(command: String) -> void:
 		"resume":
 			if simulation.screen == GameSession.Screen.PAUSED:
 				simulation.toggle_pause()
+		"pauseSettings":
+			_open_pause_settings()
+			return
 		"fieldOpen":
-			if simulation.run.placement != null:
-				simulation.structures.confirm(simulation)
-			elif not simulation.field_market.open(simulation):
-				simulation.structures.recover(simulation)
+			simulation.interact()
 		"fieldClose":
-			simulation.field_market.close(simulation)
+			if not simulation.run.fieldMarket.get("pendingWeaponChange", {}).is_empty():
+				simulation.arsenal.cancel_change(simulation)
+			else:
+				simulation.field_market.close(simulation)
 		"fieldBuy":
-			simulation.field_market.purchase(simulation, value)
+			if value in FieldMarket.ROTATING_GOODS:
+				simulation.field_market.buy_offer(simulation, value)
+			else:
+				simulation.field_market.purchase(simulation, value)
+		"fieldRefresh":
+			simulation.field_market.refresh_stock(simulation)
 		"arsenalBuy":
-			simulation.arsenal.buy(simulation, value)
+			simulation.arsenal.request_offer(simulation, value, false)
+		"arsenalTrade":
+			simulation.arsenal.request_offer(simulation, value, true)
+		"arsenalSell":
+			simulation.arsenal.request_sale(simulation, value)
 		"arsenalEquip":
-			simulation.arsenal.equip(simulation, value)
+			simulation.arsenal.request_change(simulation, value, false)
+		"arsenalConfirm":
+			simulation.arsenal.confirm_change(simulation)
+		"arsenalCancel":
+			simulation.arsenal.cancel_change(simulation)
+		"arsenalWarningPage":
+			var pending: Dictionary = simulation.run.fieldMarket.get("pendingWeaponChange", {})
+			if not pending.is_empty():
+				pending.page = maxi(0, int(value))
 		"arsenalImprove":
 			simulation.arsenal.improve(simulation, value)
 		"fieldTab":
+			simulation.arsenal.cancel_change(simulation)
 			simulation.run.fieldMarket.tab = value
 			simulation.run.fieldMarket.page = 0
 		"fieldPage":
+			simulation.arsenal.cancel_change(simulation)
 			simulation.run.fieldMarket.page = int(value)
 		"deploy":
 			simulation.structures.begin(simulation)
@@ -286,11 +363,9 @@ func _handle_action(command: String) -> void:
 			simulation.upgrades.salvage(simulation)
 		"retire":
 			simulation.finish_run("retire")
-			session.store.persist()
 		"quit":
 			if simulation.run.endless:
 				simulation.finish_run("retire")
-				session.store.persist()
 			else:
 				_return_to_menu()
 		"skipTutorial":
@@ -303,7 +378,7 @@ func _handle_action(command: String) -> void:
 			_start_run()
 		"menu":
 			_return_to_menu()
-	if battle != null:
+	if battle != null and battle == previous_battle and simulation.screen == previous_screen:
 		battle.refresh()
 
 
@@ -312,15 +387,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if startup != null:
 		return
-	if not session.pending_binding.is_empty():
-		var code: String = GameInput.event_code(event)
-		if event.physical_keycode == KEY_ESCAPE:
-			session.pending_binding = ""
-			session.changed.emit()
-		else:
-			session.bind_code(code)
-		return
-	if simulation != null:
+	if simulation != null and not _pause_settings_open:
 		_handle_run_key(event)
 		return
 	match event.physical_keycode:
@@ -334,9 +401,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					session.action("start" if session.page == GameSession.Page.MAIN else "deploy")
 		KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_TAB:
 			if get_viewport().gui_get_focus_owner() == null:
-				var buttons: Array[Node] = get_tree().get_nodes_in_group("native_menu_actions")
-				if not buttons.is_empty():
-					(buttons[0] as Control).grab_focus()
+				_step_focus(1)
 
 
 func _handle_run_key(event: InputEventKey) -> void:

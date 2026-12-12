@@ -28,6 +28,7 @@ var maximum_enemy_radius: float = 1.0
 var navigations: Dictionary = {}
 var navigation_clearance: Dictionary = {}
 var spawner_enabled: bool = true
+var build_paths_enabled: bool = true
 var mechanics: MechanicSystem = MechanicSystem.new()
 var combat: CombatSystem = CombatSystem.new()
 var weapons: WeaponActions = WeaponActions.new()
@@ -38,6 +39,7 @@ var arsenal: Arsenal = Arsenal.new()
 var bosses: BossSystem = BossSystem.new()
 var upgrades: UpgradeDraftSystem = UpgradeDraftSystem.new()
 var progression: ProgressionSystem = ProgressionSystem.new()
+var field_operation: FieldOperation = FieldOperation.new()
 var _events: Array[Dictionary] = []
 var _drained: Array[Dictionary] = []
 var _base_navigation: Dictionary = {}
@@ -80,6 +82,7 @@ func _init(content: GameCatalog, save_data: Dictionary) -> void:
 
 
 func start_run(options: Dictionary = {}) -> void:
+	build_paths_enabled = bool(options.get("buildPaths", true))
 	release_entities()
 	catalog.clear_runtime_cache()
 	var seed_value: int = int(options.get("seed", floori(Time.get_unix_time_from_system() * 1000)))
@@ -139,9 +142,12 @@ func start_run(options: Dictionary = {}) -> void:
 			run.equipmentIds.append(id)
 			run.equipmentLoadout[slot] = equipment
 	arsenal.apply_mastery(self, weapon_id)
+	if build_paths_enabled:
+		arsenal.add_investment(self, weapon_id, 12)
 	run.tutorial = {"active": bool(options.get("tutorial", not save.tutorialCompleted and not save.tutorialSkipped)),
 		"completed": false, "stepIndex": 0, "progress": 0.0}
 	setup_navigation()
+	field_operation.configure(self, bool(options.get("fieldOperation", false)))
 	set_screen(GameSession.Screen.RUNNING)
 	var radio: Dictionary = catalog.metadata.survival.maps.get(map_id,
 		catalog.metadata.survival.maps.echo_district) if run.endless else stage
@@ -188,9 +194,14 @@ func tick(delta: float) -> void:
 		return
 	structures.update(self, step)
 	combat.update_projectiles(self, step)
+	if screen != GameSession.Screen.RUNNING:
+		compact_entities()
+		return
 	combat.update_interactives(self, step)
 	combat.update_pickups(self, step)
 	compact_entities()
+	if screen == GameSession.Screen.RUNNING:
+		field_operation.update(self, step)
 	if not run.endless and float(run.elapsed) >= float(run.duration):
 		if run.rule == "survive" or float(run.extraction.hold) >= float(run.extraction.required):
 			finish_run("win")
@@ -257,6 +268,7 @@ func release_entities() -> void:
 		pickup_pool.release(item)
 	for collection: Array in [projectiles, enemy_shots, enemies, pickups]:
 		collection.clear()
+	_recycle_released()
 	combat.reset_pool_cursors()
 
 
@@ -268,6 +280,22 @@ func compact_entities() -> void:
 				collection[write] = item
 				write += 1
 		collection.resize(write)
+	_recycle_released()
+
+
+func _recycle_released() -> void:
+	enemy_pool.recycle_released()
+	projectile_pool.recycle_released()
+	pickup_pool.recycle_released()
+
+
+func interact() -> void:
+	if screen != GameSession.Screen.RUNNING:
+		return
+	if run.placement != null:
+		structures.confirm(self)
+	elif not field_operation.begin_extraction(self) and not field_market.open(self):
+		structures.recover(self)
 
 
 func rebuild_obstacle_grid() -> void:

@@ -3,6 +3,23 @@ extends RefCounted
 ## Claimed reward IDs make save reconciliation and repeated settlement idempotent.
 
 const THRESHOLDS: Array[int] = [0, 50, 140, 280, 480, 750, 1100, 1550, 2100, 2800]
+const EVOLUTION_SUPPLY_COPPER: int = 200
+
+
+static func rewards_for_weapon(catalog: GameCatalog, id: String) -> Array[Dictionary]:
+	var rewards: Array[Dictionary] = []
+	for definition: Dictionary in catalog.metadata.masteryRewards:
+		var reward: Dictionary = definition
+		if bool(definition.get("evolutionAccess", false)) and catalog.metadata.masteryEvolutionRewards.get(id, []).is_empty():
+			reward = definition.duplicate(true)
+			# A separate claim also compensates saves that already claimed the former empty reward.
+			reward.id = "evolution_supply"
+			reward.name = "精通补给"
+			reward.description = "获得 %d 铜币" % EVOLUTION_SUPPLY_COPPER
+			reward.evolutionAccess = false
+			reward["copper"] = EVOLUTION_SUPPLY_COPPER
+		rewards.append(reward)
+	return rewards
 
 
 static func level_for_experience(experience: float) -> int:
@@ -15,7 +32,7 @@ static func level_for_experience(experience: float) -> int:
 
 
 static func apply_perks(player: Dictionary, save: Dictionary, id: String, catalog: GameCatalog) -> void:
-	for reward: Dictionary in catalog.metadata.masteryRewards:
+	for reward: Dictionary in rewards_for_weapon(catalog, id):
 		if id + ":" + str(reward.id) not in save.claimedMasteryRewards:
 			continue
 		for key: String in ["copperMultiplier", "damageMultiplier", "scrapMultiplier"]:
@@ -30,11 +47,16 @@ static func grant_rewards(
 ) -> Array:
 	var granted: Array = []
 	var money: Dictionary = EconomyRules.wallet(save)
-	for reward: Dictionary in catalog.metadata.masteryRewards:
+	for reward: Dictionary in rewards_for_weapon(catalog, id):
 		if int(reward.level) <= previous or int(reward.level) > mini(10, current):
 			continue
 		var claim: String = id + ":" + str(reward.id)
+		var evolutions: Array = catalog.metadata.masteryEvolutionRewards.get(id, []) if bool(reward.get("evolutionAccess", false)) else []
 		if claim in save.claimedMasteryRewards:
+			# Restore entitlement if an evolution is added after an earlier empty claim.
+			for evolution: String in evolutions:
+				if evolution not in save.unlockedEvolutions:
+					save.unlockedEvolutions.append(evolution)
 			continue
 		save.claimedMasteryRewards.append(claim)
 		var copper: int = maxi(0, int(reward.get("copper", 0)))
@@ -43,7 +65,6 @@ static func grant_rewards(
 		money.gold += gold
 		save.totalCopper += copper
 		save.totalGold += gold
-		var evolutions: Array = catalog.metadata.masteryEvolutionRewards.get(id, []) if bool(reward.get("evolutionAccess", false)) else []
 		for evolution: String in evolutions:
 			if evolution not in save.unlockedEvolutions:
 				save.unlockedEvolutions.append(evolution)

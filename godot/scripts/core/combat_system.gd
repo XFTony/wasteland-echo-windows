@@ -8,6 +8,7 @@ var _obstacle_candidates: Array = []
 var _separation_candidates: Array = []
 var _seen: Dictionary = {}
 var _screamers: Array[Dictionary] = []
+var _electric_fields: Array[Dictionary] = []
 var _steering: Dictionary = {}
 var _environment_source: Dictionary = {"owner": "environment", "vx": 0.0, "vy": 0.0,
 	"knockback": 28.0, "critical": false}
@@ -31,6 +32,7 @@ func fire_weapon(model: RunSimulation, aim_x: float, aim_y: float) -> void:
 			target_distance = sqrt(GeometryRules.distance_squared(enemy.x, enemy.y, player.x, player.y))
 			break
 	var mechanic: Dictionary = model.mechanics.before_shot(run, weapon, target_distance)
+	mechanic["buildPath"] = BuildPaths.charge(model, weapon, mechanic)
 	var compact: Dictionary = WeaponRules.compact_shot_pose(player, aim_x, aim_y, model.catalog)
 	if weapon.has("attackType"):
 		model.weapons.fire(model, weapon, aim_x, aim_y, compact, refit, mechanic)
@@ -60,9 +62,10 @@ func fire_weapon(model: RunSimulation, aim_x: float, aim_y: float) -> void:
 			"damage": float(weapon.damage) * float(refit.damage) * float(player.damageMultiplier) * float(mechanic.damageMultiplier) * (float(player.criticalMultiplier) if critical else 1),
 			"pierce": int(weapon.pierce) + int(player.pierceBonus) + int(mechanic.pierceBonus),
 			"knockback": float(weapon.knockback) * float(player.knockbackMultiplier) * float(mechanic.knockbackMultiplier),
-			"color": weapon.color, "owner": "player", "weaponId": weapon.id,
+			"color": BuildPaths.PATHS.get(mechanic.buildPath, {}).get("color", weapon.color),
+			"owner": "player", "weaponId": weapon.id,
 			"attackId": attack_id, "empowered": bool(mechanic.forceCritical) or (mechanic.procLabel != null and float(mechanic.damageMultiplier) >= 1.25),
-			"critical": critical}))
+			"critical": critical, "buildTrail": not str(mechanic.buildPath).is_empty()}))
 		model.entity_id += 1
 		spawned += 1
 	commit_attack(model, weapon, aim_x, aim_y, compact, refit, mechanic, spawned)
@@ -89,6 +92,11 @@ func commit_attack(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y
 			or (mechanic.procLabel != null and float(mechanic.damageMultiplier) >= 1.25),
 		"muzzleX": compact.get("muzzleX"), "muzzleY": compact.get("muzzleY"),
 		"gripX": compact.get("anchorX"), "gripY": compact.get("anchorY")})
+	var path: String = str(mechanic.get("buildPath", ""))
+	if not path.is_empty() and spawned > 0:
+		model.push_event("buildStrike", {"path": path, "color": BuildPaths.PATHS[path].color,
+			"x": compact.get("muzzleX", player.x), "y": compact.get("muzzleY", player.y),
+			"angle": atan2(aim_y, aim_x), "reach": 70.0})
 	if mechanic.procLabel != null:
 		model.push_event("mechanicProc", {"mechanicId": weapon.mechanicId,
 			"label": mechanic.procLabel, "x": player.x, "y": player.y, "hits": 0})
@@ -105,12 +113,7 @@ func spawn_enemy(model: RunSimulation, kind: String, x: float, y: float) -> Dict
 	var progress: float = minf(2.5, float(run.elapsed) / 360) if run.endless else clampf(float(run.elapsed) / float(run.duration), 0, 1)
 	var pressure: Dictionary = SurvivalRules.pressure(run.elapsed) if run.endless else {}
 	var hp_scale: float = (float(pressure.hp) if not pressure.is_empty() else 1 + progress * float(mode.hpGrowth)) * float(run.difficulty)
-	var boss_definition: Dictionary = {}
-	for id: String in model.catalog.all("bosses"):
-		var boss: Dictionary = model.catalog.parameters("bosses", id)
-		if boss.enemyId == definition.id:
-			boss_definition = boss
-			break
+	var boss_definition: Dictionary = model.bosses.definition_for_type(model, definition.id)
 	var enemy: Dictionary = model.enemy_pool.acquire({"id": model.entity_id,
 		"type": definition.id, "x": x, "y": y, "hp": float(definition.hp) * hp_scale,
 		"maxHp": float(definition.hp) * hp_scale,
@@ -134,6 +137,10 @@ func spawn_enemy(model: RunSimulation, kind: String, x: float, y: float) -> Dict
 func update_enemies(model: RunSimulation, delta: float) -> void:
 	var player: Dictionary = model.run.player
 	_screamers.clear()
+	_electric_fields.clear()
+	for item: Dictionary in model.interactives:
+		if item.active and item.type == "electricField":
+			_electric_fields.append(item)
 	for enemy: Dictionary in model.enemies:
 		if enemy.active and enemy.role == "buffer":
 			_screamers.append(enemy)
@@ -157,8 +164,8 @@ func update_enemies(model: RunSimulation, delta: float) -> void:
 			speed *= float(enemy.get("chillFactor", 1))
 		if enemy.role != "buffer" and _has_buff(enemy):
 			speed *= 1.18
-		for item: Dictionary in model.interactives:
-			if item.active and item.type == "electricField" and GeometryRules.distance_squared(enemy.x, enemy.y, item.x, item.y) <= pow(float(item.radius), 2):
+		for item: Dictionary in _electric_fields:
+			if GeometryRules.distance_squared(enemy.x, enemy.y, item.x, item.y) <= pow(float(item.radius), 2):
 				speed *= float(item.get("slow", 0.6))
 		if profile.has("dash"):
 			if float(enemy.dashTime) > 0:
@@ -175,13 +182,12 @@ func update_enemies(model: RunSimulation, delta: float) -> void:
 			spawn_enemy_shot(model, enemy, _steering.towardX, _steering.towardY,
 				profile.projectile.speed, profile.projectile.damage, profile.projectile.ttl, profile.projectile.color)
 			enemy.actionCooldown = profile.projectile.cooldown
-		var boss: Dictionary = model.bosses.definition_for(model, enemy)
-		if boss.is_empty() and profile.has("radial") and float(enemy.actionCooldown) <= 0:
+		if enemy.bossDefinitionId != null:
+			model.bosses.update(model, enemy, _steering.towardX, _steering.towardY)
+		elif profile.has("radial") and float(enemy.actionCooldown) <= 0:
 			radial_attack(model, enemy, profile.radial.count, profile.radial.speed, profile.radial.damage)
 			enemy.actionCooldown = profile.radial.cooldown
 			model.push_event("enemyAction", {"action": "pulse", "x": enemy.x, "y": enemy.y})
-		if not boss.is_empty():
-			model.bosses.update(model, enemy, _steering.towardX, _steering.towardY)
 		enemy.vx = float(_steering.directionX) * speed
 		enemy.vy = float(_steering.directionY) * speed
 		enemy.x += float(enemy.vx) * delta
@@ -355,7 +361,10 @@ func damage_enemy(model: RunSimulation, enemy: Dictionary, amount: float, source
 	if owner in ["player", "melee"] and source.get("weaponId") != null:
 		var weapon: Dictionary = model.catalog.parameters("weapons", str(source.weaponId))
 		if float(weapon.get("slowDuration", 0)) > 0:
-			enemy["chillUntil"] = float(model.run.elapsed) + (float(weapon.slowDuration) + float(model.run.player.get("chillDurationBonus", 0))) * (0.5 if enemy.boss else 1.0)
+			var duration: float = float(weapon.slowDuration) + float(model.run.player.get("chillDurationBonus", 0))
+			if bool(source.get("buildTrail", false)):
+				duration += 0.4
+			enemy["chillUntil"] = maxf(float(enemy.get("chillUntil", 0)), float(model.run.elapsed) + duration * (0.5 if enemy.boss else 1.0))
 			enemy["chillFactor"] = maxf(0.9, float(weapon.slowFactor)) if enemy.boss else float(weapon.slowFactor)
 	StatusWeaponRules.on_hit(model, enemy, source, requested)
 	if float(enemy.hp) <= 0:
@@ -560,6 +569,8 @@ func _update_enemy_shots(model: RunSimulation, delta: float) -> void:
 		elif is_finite(time):
 			model.projectile_pool.release(shot)
 			damage_player(model, shot.damage, x + dx * time, y + dy * time, shot)
+			if model.screen != GameSession.Screen.RUNNING:
+				return
 		elif float(shot.ttl) <= 0:
 			model.projectile_pool.release(shot)
 

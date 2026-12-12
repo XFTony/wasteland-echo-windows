@@ -3,11 +3,13 @@ extends Node2D
 ## The scene owns presentation; all hit tests remain in the fixed-step simulation.
 
 const DrawLayer = preload("res://scripts/presentation/world_draw_layer.gd")
+const SIGNAL_ART: Texture2D = preload("res://assets/world/props/field-signal.png")
 
 var map_scene: MapScene
 var camera_position: Vector2 = Vector2.ZERO
 var zoom: float = 1.0
 var visible_world: Rect2
+var battle_screen: Rect2
 var _model: RunSimulation
 var _assets: AssetStore
 var _player: CharacterVisual
@@ -24,8 +26,12 @@ var _recoil_aim: Vector2 = Vector2.RIGHT
 var _frame: int = 0
 var _fonts := UiFonts.new()
 var _previous_elapsed: float = 0.0
+var _viewport_size: Vector2 = Vector2.ZERO
+var _letterbox: Node2D
 var _depth_root: Node2D
+var _signal_sprite: Sprite2D
 var _prop_visuals: Array[MapPropVisual] = []
+var _occlusion_enemies: Array[Dictionary] = []
 var _enemy_visuals: Dictionary = {}
 var _enemy_visual_pool: Array[DepthActor] = []
 var _structure_visuals: Dictionary = {}
@@ -55,6 +61,14 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 	_depth_root.name = "DepthSortedActorsAndProps"
 	_depth_root.y_sort_enabled = true
 	add_child(_depth_root)
+	_signal_sprite = Sprite2D.new()
+	_signal_sprite.name = "FieldSignal"
+	_signal_sprite.texture = SIGNAL_ART
+	_signal_sprite.offset = Vector2(0, -SIGNAL_ART.get_height() / 2.0)
+	_signal_sprite.scale = Vector2.ONE * 2
+	_signal_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_signal_sprite.hide()
+	_depth_root.add_child(_signal_sprite)
 	if map_scene.art_profile != null and obstacle_layer != null:
 		for child: Node in obstacle_layer.get_children():
 			if child is MapObstacle:
@@ -80,10 +94,18 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 	_foreground_layer.z_index = 20
 	_foreground_layer.paint = _draw_foreground
 	add_child(_foreground_layer)
+	var border_canvas := CanvasLayer.new()
+	border_canvas.name = "BattlefieldBorders"
+	border_canvas.layer = 1
+	add_child(border_canvas)
+	_letterbox = DrawLayer.new()
+	_letterbox.paint = _draw_borders
+	border_canvas.add_child(_letterbox)
 
 
 func screen_to_world(point: Vector2) -> Vector2:
-	return point / zoom + camera_position
+	var within: Vector2 = point.clamp(battle_screen.position, battle_screen.end)
+	return (within - battle_screen.position) / zoom + camera_position
 
 
 func consume(events: Array[Dictionary]) -> void:
@@ -117,6 +139,13 @@ func consume(events: Array[Dictionary]) -> void:
 		elif event.type == "weaponArc" and _effects.size() < 128:
 			_effects.append({"x": event.x, "y": event.y, "from": Vector2(event.fromX, event.fromY),
 				"age": 0.0, "duration": 0.13, "color": "#9bd8e0"})
+		elif event.type == "buildStrike" and _effects.size() < 128:
+			_effects.append({"x": event.x, "y": event.y, "path": event.path, "angle": event.angle,
+				"reach": event.reach, "radial": event.get("radial", false), "age": 0.0, "duration": 0.24, "color": event.color})
+
+
+func viewport_changed() -> bool:
+	return get_viewport_rect().size != _viewport_size
 
 
 func synchronize() -> void:
@@ -126,10 +155,14 @@ func synchronize() -> void:
 	impacts.advance(float(run.elapsed))
 	var player: Dictionary = run.player
 	var viewport: Vector2 = get_viewport_rect().size
+	if viewport != _viewport_size:
+		_viewport_size = viewport
+		_letterbox.queue_redraw()
 	if viewport.x <= 0 or viewport.y <= 0:
 		viewport = Vector2(1280, 720)
-	zoom = clampf(minf(viewport.x / 1280, viewport.y / 720), 1, 2)
-	var dimensions: Vector2 = viewport / zoom
+	battle_screen = CombatViewRules.screen_rect(viewport)
+	zoom = battle_screen.size.x / CombatViewRules.WIDTH
+	var dimensions: Vector2 = CombatViewRules.SIZE
 	var shake: Vector2 = Vector2.ZERO
 	var shake_setting: String = str(_model.save.settings.screenShake)
 	if float(player.invulnerable) > 0 and shake_setting != "off":
@@ -139,11 +172,10 @@ func synchronize() -> void:
 	var camera_offset: Vector2 = _recoil_aim * _camera_kick * recoil_scale - shake
 	camera_position = Vector2(clampf(float(player.x) - dimensions.x / 2 + camera_offset.x, 0, maxf(0, _model.world_size - dimensions.x)),
 		clampf(float(player.y) - dimensions.y / 2 + camera_offset.y, 0, maxf(0, _model.world_size - dimensions.y)))
-	position = -camera_position * zoom
+	position = battle_screen.position - camera_position * zoom
 	scale = Vector2.ONE * zoom
 	visible_world = Rect2(camera_position, dimensions)
-	map_scene.update_view(visible_world)
-	map_scene.animation_frame = _frame
+	map_scene.update_view(visible_world, _frame)
 	_player.position = (Vector2(float(player.x), float(player.y)) - camera_position).round() + camera_position
 	_player.sample(player, run.elapsed, _last_shot, run.attack, run.input)
 	_player.modulate.a = 0.48 if float(player.invulnerable) > 0 and int(float(run.elapsed) * 20) % 2 == 0 and _model.save.settings.flashes != "off" else 1.0
@@ -158,19 +190,37 @@ func synchronize() -> void:
 	if _camera_kick < 0.03:
 		_camera_kick = 0
 	var active_ids: Dictionary = {}
+	_occlusion_enemies.clear()
 	for enemy: Dictionary in _model.enemies:
 		active_ids[enemy.id] = true
 		_sample_enemy(enemy, run.elapsed)
+		if enemy.active and GeometryRules.distance_squared(player.x, player.y, enemy.x, enemy.y) <= 380 * 380:
+			_occlusion_enemies.append(enemy)
 	for id: Variant in _enemy_states.keys():
 		if not active_ids.has(id):
 			_enemy_states.erase(id)
 	_sync_depth_visuals(active_ids)
+	var operation: FieldOperation = _model.field_operation
+	_signal_sprite.visible = operation.marker_visible() and _visible(operation.position.x, operation.position.y, 120)
+	_signal_sprite.position = operation.position
 	for prop: MapPropVisual in _prop_visuals:
-		prop.update_occlusion(player, _model.enemies, visible_world)
+		prop.update_occlusion(player, _occlusion_enemies, visible_world)
 	_frame += 1
 	_ground_layer.queue_redraw()
 	_foreground_layer.queue_redraw()
 	queue_redraw()
+
+
+func _draw_borders(canvas: CanvasItem) -> void:
+	var viewport: Vector2 = get_viewport_rect().size
+	var extent: Vector2 = battle_screen.position
+	var color := Color("10140f")
+	if extent.x > 0:
+		canvas.draw_rect(Rect2(0, 0, extent.x, viewport.y), color)
+		canvas.draw_rect(Rect2(battle_screen.end.x, 0, extent.x, viewport.y), color)
+	if extent.y > 0:
+		canvas.draw_rect(Rect2(0, 0, viewport.x, extent.y), color)
+		canvas.draw_rect(Rect2(0, battle_screen.end.y, viewport.x, extent.y), color)
 
 
 func _draw() -> void:
@@ -218,8 +268,32 @@ func _draw_ground(canvas: CanvasItem) -> void:
 				Vector2(base.position.x + 2, base.end.y - band), Vector2(base.end.x, base.end.y - band),
 				Vector2(base.end.x + 10, base.end.y + 7), Vector2(base.position.x + 10, base.end.y + 7)]), Color(0.06, 0.065, 0.045, 0.24))
 	_draw_interactives()
+	_draw_field_signal(canvas)
 	impacts.paint_corpses(_canvas, visible_world)
 	_draw_attack_effects(false)
+
+
+func _draw_field_signal(canvas: CanvasItem) -> void:
+	var operation: FieldOperation = _model.field_operation
+	if not operation.marker_visible() or not _visible(operation.position.x, operation.position.y, operation.radius + 50):
+		return
+	var color: Color = RadioPaint.SIGNAL
+	if operation.contested:
+		color = RadioPaint.SIGNAL_CONTESTED
+	elif operation.phase in [FieldOperation.Phase.READY, FieldOperation.Phase.EXTRACTING]:
+		color = RadioPaint.SIGNAL_READY
+	var point: Vector2 = operation.position
+	canvas.draw_circle(point, operation.radius, Color(color, 0.10))
+	canvas.draw_arc(point, operation.radius, 0, TAU, 64, Color(color, 0.51), 2)
+	for index: int in range(4):
+		var angle: float = index * PI / 2
+		canvas.draw_arc(point, operation.radius + 5, angle - 0.15, angle + 0.15, 8, color, 3)
+	var progress: float = operation.progress()
+	if progress > 0:
+		canvas.draw_arc(point, operation.radius - 5, -PI / 2, -PI / 2 + TAU * progress, 64, color, 3)
+	canvas.draw_set_transform(point, 0, Vector2(1, 0.35))
+	canvas.draw_circle(Vector2(3, 1), 27, Color(0.05, 0.07, 0.06, 0.75))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_foreground(canvas: CanvasItem) -> void:
@@ -240,7 +314,9 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 		var alpha: float = 1 - float(fx.age) / float(fx.duration)
 		var point := Vector2(fx.x, fx.y)
 		var color := Color(Color(fx.color), alpha)
-		if fx.has("from"):
+		if fx.has("path"):
+			_draw_build_strike(canvas, point, fx, color, 1 - alpha)
+		elif fx.has("from"):
 			var origin: Vector2 = fx.from
 			var side := Vector2(-(point - origin).normalized().y, (point - origin).normalized().x)
 			var path := PackedVector2Array([origin, origin.lerp(point, 0.3) + side * 5,
@@ -258,6 +334,34 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 	for projectile: Dictionary in _model.enemy_shots:
 		_draw_projectile(projectile)
 	_draw_interaction_labels()
+
+
+func _draw_build_strike(canvas: CanvasItem, point: Vector2, fx: Dictionary, color: Color, progress: float) -> void:
+	if not _visible(point.x, point.y, 160):
+		return
+	var angle: float = fx.angle
+	var forward := Vector2.from_angle(angle)
+	var tangent := Vector2(-forward.y, forward.x)
+	match str(fx.path):
+		"pierce":
+			for index: int in range(3):
+				var origin: Vector2 = point + tangent * (index - 1) * 6 + forward * progress * 38
+				canvas.draw_line(origin, origin + forward * (56 - progress * 25), color, 3 if index == 1 else 1)
+		"energy":
+			for side: float in [-1.0, 1.0]:
+				var trail := PackedVector2Array([point, point + forward * 19 + tangent * side * 9,
+					point + forward * 38 + tangent * side * (4 + progress * 9), point + forward * (58 + progress * 32)])
+				canvas.draw_polyline(trail, Color(color, color.a * 0.35), 6)
+				canvas.draw_polyline(trail, color, 2)
+		"melee":
+			var radius: float = float(fx.reach) * lerpf(0.36, 0.93, progress)
+			var wing: float = PI if fx.radial else 0.46
+			canvas.draw_arc(point, radius, angle - wing, angle + wing, 24, color, 3)
+			canvas.draw_arc(point, radius * 0.82, angle - wing * 0.85, angle + wing * 0.85,
+				20, Color(color, color.a * 0.65), 2)
+			for index: int in range(5):
+				var direction := Vector2.from_angle(angle + lerpf(-wing, wing, (index + 0.5) / 5))
+				canvas.draw_line(point + direction * radius, point + direction * (radius + 8), color, 2)
 
 
 func _visible(x: float, y: float, padding: float = 40) -> bool:
@@ -327,6 +431,10 @@ func _draw_projectile(projectile: Dictionary) -> void:
 		_model.catalog.metadata.weaponFeedback.scrap_pistol)
 	_canvas.draw_set_transform(point, atan2(float(projectile.vy), float(projectile.vx)))
 	var width: float = float(profile.width) + (1 if projectile.critical or projectile.empowered else 0)
+	if bool(projectile.get("buildTrail", false)):
+		var trail := Color(projectile.color)
+		_canvas.draw_line(Vector2(-31, 0), Vector2(10, 0), Color(trail, 0.3), 6)
+		_canvas.draw_line(Vector2(-27, 0), Vector2(8, 0), trail, 2)
 	match str(projectile.attackKind):
 		"disc":
 			_canvas.draw_set_transform(point, float(projectile.ttl) * 30)

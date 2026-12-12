@@ -58,9 +58,13 @@ func _run() -> void:
 		game.call("_handle_action", "fieldOpen")
 		_check(simulation.screen == GameSession.Screen.FIELD_SHOP, "trade post modal")
 		simulation.run.scrap = 1000
-		game.call("_handle_action", "fieldTab:arsenal")
-		game.call("_handle_action", "arsenalBuy:echo_blade")
-		_check(simulation.run.player.weaponId == "echo_blade", "native arsenal purchase and equip")
+		var stock: Array = simulation.run.fieldMarket.get("stock", [])
+		var offered: String = str(stock.front()).trim_prefix("weapon:") if not stock.is_empty() else ""
+		game.call("_handle_action", "arsenalBuy:" + offered)
+		if not simulation.run.fieldMarket.get("pendingWeaponChange", {}).is_empty():
+			_check(float(simulation.run.scrap) == 1000, "incompatible purchase waits for confirmation")
+			game.call("_handle_action", "arsenalConfirm")
+		_check(not offered.is_empty() and simulation.run.player.weaponId == offered, "native arsenal purchase and equip")
 		game.call("_handle_action", "fieldClose")
 	game.call("_handle_action", "retire")
 	_check(simulation.run.result == "retire" and not simulation.run.payout.is_empty(), "retirement settlement")

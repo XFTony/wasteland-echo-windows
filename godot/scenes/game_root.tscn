@@ -8,3 +8,4 @@ script = ExtResource("1")
 [node name="World" type="Node2D" parent="."]
 
 [node name="Interface" type="CanvasLayer" parent="."]
+layer = 2

@@ -120,6 +120,7 @@ func _run() -> void:
 	await _snapshot("startup-reduced-motion")
 	quiet_intro._process(0.7)
 	_check(game.get("startup") == null, "reduced motion startup finishes after the shorter static interval")
+	await _test_menu_settings(game, session)
 	game.set_process(false)
 	var audio: NativeAudio = game.get("audio")
 	audio.shutdown()
@@ -129,6 +130,125 @@ func _run() -> void:
 	print("GODOT_UI_INTERACTION " + JSON.stringify({"checks": _checks, "resolutions": 5, "failures": _failures,
 		"scope": "Native viewport pointer, click and navigation events; not physical device acceptance"}))
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _test_menu_settings(game: Node, session: GameSession) -> void:
+	var menu: MenuView = game.get("menu")
+	session.save_data.settings.gamepadEnabled = true
+	for dimensions: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720)]:
+		root.size = dimensions
+		session.save_data.settings.uiScale = 1.2 if dimensions.x == 960 else 1.0
+		session.action("back")
+		await process_frame
+		await process_frame
+		await _snapshot("front-home-%d" % dimensions.y)
+		await _click_action(menu, "start")
+		_check(session.page == GameSession.Page.DEPLOYMENT, "the main action opens deployment")
+		session.action("back")
+		await process_frame
+		await process_frame
+		await _click_action(menu, "settings")
+		_check(session.page == GameSession.Page.SETTINGS and _action(menu, "adjust:music:1") != null,
+			"%s home opens the audio and display settings" % dimensions)
+		await _snapshot("front-settings-%d" % dimensions.y)
+		var tab: RadioButton = _action(menu, "settingsSection:assists")
+		var tab_position: Vector2 = tab.position if tab != null else Vector2.ZERO
+		await _click_action(menu, "settingsSection:assists")
+		_check(session.settings_section == 1 and _action(menu, "toggle:gamepadEnabled") != null,
+			"%s assist and gamepad controls are reachable" % dimensions)
+		tab = _action(menu, "settingsSection:assists")
+		_check(tab != null and tab.position == tab_position, "section changes keep navigation in place")
+		await _snapshot("front-assists-%d" % dimensions.y)
+		await _click_action(menu, "settingsSection:controls")
+		var bind_count: int = 0
+		for region: Dictionary in menu.action_regions():
+			if str(region.action).begins_with("bind:"):
+				bind_count += 1
+			var rect := Rect2(region.x, region.y, region.w, region.h)
+			_check(root.get_visible_rect().encloses(rect), "%s %s stays in the viewport" % [dimensions, region.action])
+		_check(bind_count == SaveCodec.BINDING_ORDER.size(), "all keyboard bindings remain available")
+		await _snapshot("front-keys-%d" % dimensions.y)
+		await _click_action(menu, "back")
+		session.settings_section = 0
+	session.action("deploy")
+	await process_frame
+	var model: RunSimulation = game.get("simulation")
+	var battle: BattleView = game.get("battle")
+	model.toggle_pause()
+	await process_frame
+	await _snapshot("front-pause")
+	var elapsed: float = model.run.elapsed
+	await _click_action(battle, "pauseSettings")
+	_check(model.screen == GameSession.Screen.PAUSED and menu.visible and not battle.visible, "pause opens settings without resuming")
+	var replay: RadioButton = _action(menu, "replayStartup")
+	_check(replay != null and replay.disabled, "startup replay is safely disabled in a run")
+	await _snapshot("front-in-run-settings")
+	var music: float = session.save_data.settings.music
+	await _click_action(menu, "adjust:music:-1")
+	_check(float(model.save.settings.music) < music and model.run.elapsed == elapsed, "audio changes apply during a frozen run")
+	var focus: Control = root.gui_get_focus_owner()
+	_check(focus is RadioButton and focus.action_id == "adjust:music:-1", "focus stays on the changed numeric control")
+	await _click_action(menu, "settingsSection:controls")
+	await _click_action(menu, "bind:fire")
+	_press_key(KEY_ENTER)
+	await process_frame
+	_check(session.pending_binding == "fire", "Enter is routed to binding validation instead of activating a button")
+	_press_key(KEY_Z)
+	await process_frame
+	_check(session.pending_binding.is_empty() and session.save_data.keyBindings.fire == "KeyZ", "focused binding accepts a new key in a paused run")
+	await _click_action(menu, "bind:moveUp")
+	_press_key(KEY_ESCAPE)
+	await process_frame
+	_check(menu.visible and session.pending_binding.is_empty(), "Escape first cancels a binding")
+	_press_key(KEY_ESCAPE)
+	await process_frame
+	_check(not menu.visible and battle.visible and model.screen == GameSession.Screen.PAUSED, "Escape returns only to pause")
+	await _click_action(battle, "pauseSettings")
+	var owner: Control = root.gui_get_focus_owner()
+	if owner != null:
+		owner.release_focus()
+	_press_joy(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	_check(root.gui_get_focus_owner() in menu.get_children(), "gamepad direction enters settings focus")
+	_press_joy(JOY_BUTTON_B)
+	await process_frame
+	_check(battle.visible and not menu.visible and model.screen == GameSession.Screen.PAUSED, "gamepad return preserves pause")
+	await _click_action(battle, "resume")
+	_check(model.screen == GameSession.Screen.RUNNING and model.run.elapsed == elapsed, "closing settings preserves the active run")
+
+
+func _action(view: Control, id: String) -> RadioButton:
+	for child: Node in view.get_children():
+		if child is RadioButton and child.action_id == id:
+			return child
+	return null
+
+
+func _click_action(view: Control, id: String) -> void:
+	var button: RadioButton = _action(view, id)
+	if button == null or button.disabled:
+		_check(false, "enabled button missing: " + id)
+		return
+	_click(button.get_global_rect().get_center())
+	await process_frame
+	await process_frame
+
+
+func _press_key(code: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.keycode = code
+		event.pressed = pressed
+		root.push_input(event)
+
+
+func _press_joy(index: JoyButton) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = index
+		event.pressed = pressed
+		root.push_input(event)
 
 
 func _cards(battle: BattleView) -> Array[UpgradeCard]:
@@ -177,9 +297,12 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _snapshot(name: String) -> void:
-	if "--qa-ui-visual" not in OS.get_cmdline_user_args():
+	var is_front_end: bool = name.begins_with("front-")
+	var flag: String = "--qa-front-end-visual" if is_front_end else "--qa-ui-visual"
+	if flag not in OS.get_cmdline_user_args():
 		return
 	await RenderingServer.frame_post_draw
-	var directory: String = ProjectSettings.globalize_path("res://../output/echo-ground-ui")
+	var relative: String = "front-end-ui/screenshots" if is_front_end else "echo-ground-ui"
+	var directory: String = ProjectSettings.globalize_path("res://../output/" + relative)
 	DirAccess.make_dir_recursive_absolute(directory)
-	root.get_texture().get_image().save_png(directory.path_join(name + ".png"))
+	_check(root.get_texture().get_image().save_png(directory.path_join(name + ".png")) == OK, "screenshot " + name)

@@ -13,7 +13,7 @@ func settle(model: RunSimulation, result: String) -> void:
 	var stage: Dictionary = {} if run.endless else model.catalog.parameters("stages", str(run.stageId))
 	var before_maps: Array = save.unlockedMaps.duplicate()
 	var before_heroes: Array = save.unlockedHeroes.duplicate()
-	var earned: float = float(run.scrap) + floorf(float(run.kills) / 10)
+	var earned: float = EconomyRules.earned_scrap(run) + floorf(float(run.kills) / 10)
 	earned += float(mode.get("winReward", 0)) if result == "win" else 0
 	save.scrap += earned
 	save.totalScrap += earned
@@ -94,35 +94,43 @@ func _update_mastery(save: Dictionary, run: Dictionary, result: String, catalog:
 	for weapon_id: String in run.get("weaponStats", {}):
 		if int(run.weaponStats[weapon_id].shots) > 0:
 			used.append(weapon_id)
+	var bonus: int = 20 if result == "win" else 5
 	if not used.is_empty():
 		var total: int = 0
 		var rewards: Array = []
-		var selected: Dictionary = {}
+		var primary: String = used[0]
+		for weapon_id: String in used:
+			if float(run.weaponStats[weapon_id].damage) > float(run.weaponStats[primary].damage):
+				primary = weapon_id
 		for weapon_id: String in used:
 			var stats: Dictionary = run.weaponStats[weapon_id]
-			var contribution: Dictionary = {"player": {"weaponId": weapon_id},
-				"kills": stats.kills, "eliteKills": stats.get("eliteKills", 0), "damageDealt": stats.damage}
-			var record: Dictionary = _update_mastery(save, contribution, result, catalog)
-			total += int(contribution.masteryGain)
-			rewards.append_array(contribution.masteryRewards)
-			if weapon_id == id:
-				selected = record
+			var gain: int = _mastery_experience(int(stats.kills), int(stats.get("eliteKills", 0)), float(stats.damage))
+			gain += bonus if weapon_id == primary else 0
+			rewards.append_array(_grant_mastery(save, weapon_id, int(stats.kills), gain, catalog))
+			total += gain
 		run.masteryGain = total
 		run.masteryRewards = rewards
-		run.masteryLevel = selected.level if not selected.is_empty() else save.weaponMastery.get(id, {}).get("level", 1)
-		return selected if not selected.is_empty() else save.weaponMastery[used[0]]
+		run.masteryLevel = int(save.weaponMastery.get(id, {}).get("level", 1))
+		return save.weaponMastery.get(id, save.weaponMastery[primary])
+	var gain: int = _mastery_experience(int(run.kills), int(run.eliteKills), float(run.damageDealt)) + bonus
+	run.masteryRewards = _grant_mastery(save, id, int(run.kills), gain, catalog)
+	run.masteryGain = gain
+	run.masteryLevel = save.weaponMastery[id].level
+	return save.weaponMastery[id]
+
+
+func _mastery_experience(kills: int, elites: int, damage: float) -> int:
+	return maxi(0, kills) + maxi(0, elites) * 4 + floori(maxf(0, damage) / 250)
+
+
+func _grant_mastery(save: Dictionary, id: String, kills: int, gain: int, catalog: GameCatalog) -> Array:
 	var previous: Dictionary = save.weaponMastery.get(id, {"kills": 0, "runs": 0, "experience": 0, "level": 1})
 	var previous_level: int = clampi(int(previous.get("level", MasteryRules.level_for_experience(previous.experience))), 1, 10)
-	var gain: int = maxi(1, maxi(0, int(run.kills)) + maxi(0, int(run.eliteKills)) * 4
-		+ floori(maxf(0, float(run.damageDealt)) / 250) + (20 if result == "win" else 5))
-	var record: Dictionary = {"kills": int(previous.kills) + int(run.kills),
+	var record: Dictionary = {"kills": int(previous.kills) + kills,
 		"runs": int(previous.runs) + 1, "experience": int(previous.experience) + gain, "level": 1}
 	record.level = MasteryRules.level_for_experience(float(record.experience))
 	save.weaponMastery[id] = record
-	run.masteryGain = gain
-	run.masteryLevel = record.level
-	run.masteryRewards = MasteryRules.grant_rewards(save, id, previous_level, int(record.level), catalog)
-	return record
+	return MasteryRules.grant_rewards(save, id, previous_level, int(record.level), catalog)
 
 
 func _record_history(save: Dictionary, run: Dictionary, result: String) -> void:

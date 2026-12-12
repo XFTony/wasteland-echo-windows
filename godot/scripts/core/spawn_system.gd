@@ -79,22 +79,48 @@ func choose_enemy(model: RunSimulation, progress: float = 0.0) -> String:
 func spawn_at_edge(model: RunSimulation, kind: String) -> Dictionary:
 	var player: Dictionary = model.run.player
 	if model.run.endless and model.world_size >= 1600:
-		var cx: float = clampf(float(player.x) - 640, 0, model.world_size - 1280)
-		var cy: float = clampf(float(player.y) - 360, 0, model.world_size - 720)
+		var width: float = CombatViewRules.WIDTH
+		var height: float = CombatViewRules.HEIGHT
+		var cx: float = clampf(float(player.x) - width / 2, 0, model.world_size - width)
+		var cy: float = clampf(float(player.y) - height / 2, 0, model.world_size - height)
+		var view := Rect2(cx, cy, width, height)
 		for attempt: int in range(16):
 			var side: int = model.random.range_int(0, 3)
 			var padding: float = model.random.range_float(32, 96)
-			var x: float = cx - padding if side == 0 else cx + 1280 + padding if side == 1 else cx + model.random.range_float(0, 1280)
-			var y: float = cy - padding if side == 2 else cy + 720 + padding if side == 3 else cy + model.random.range_float(0, 720)
+			var x: float = cx - padding if side == 0 else cx + width + padding if side == 1 else cx + model.random.range_float(0, width)
+			var y: float = cy - padding if side == 2 else cy + height + padding if side == 3 else cy + model.random.range_float(0, height)
 			if x < 32 or y < 32 or x > model.world_size - 32 or y > model.world_size - 32:
 				continue
-			return model.spawn_enemy(kind, x, y)
-		var x: float = minf(model.world_size - 32, cx + 1320) if float(player.x) < model.world_size / 2 else maxf(32, cx - 40)
-		return model.spawn_enemy(kind, x, clampf(float(player.y), 32, model.world_size - 32))
+			var spawned: Dictionary = _spawn_outside_view(model, kind, x, y, view)
+			if not spawned.is_empty():
+				return spawned
+		# A wall can push an offscreen candidate back into view; try other perimeter points.
+		for index: int in range(16):
+			var side: int = index % 4
+			var fraction: float = (floori(float(index) / 4) + 0.5) / 4
+			var x: float = cx - 48 if side == 0 else cx + width + 48 if side == 1 else cx + width * fraction
+			var y: float = cy - 48 if side == 2 else cy + height + 48 if side == 3 else cy + height * fraction
+			if x < 32 or y < 32 or x > model.world_size - 32 or y > model.world_size - 32:
+				continue
+			var spawned: Dictionary = _spawn_outside_view(model, kind, x, y, view)
+			if not spawned.is_empty():
+				return spawned
+		return {}
 	var angle: float = model.random.range_float(0, TAU)
 	var distance: float = 1.0 / maxf(absf(cos(angle)) / 700, absf(sin(angle)) / 430) + model.random.range_float(20, 100) if model.run.endless else model.random.range_float(360, 520)
 	return model.spawn_enemy(kind, clampf(float(player.x) + cos(angle) * distance, 32, model.world_size - 32),
 		clampf(float(player.y) + sin(angle) * distance, 32, model.world_size - 32))
+
+
+func _spawn_outside_view(model: RunSimulation, kind: String, x: float, y: float, view: Rect2) -> Dictionary:
+	var enemy: Dictionary = model.spawn_enemy(kind, x, y)
+	if enemy.is_empty() or not view.grow(float(enemy.radius) + 8).has_point(Vector2(enemy.x, enemy.y)):
+		return enemy
+	if bool(enemy.boss):
+		model.run.activeBosses = maxi(0, int(model.run.activeBosses) - 1)
+	model.enemies.pop_back()
+	model.enemy_pool.release(enemy, true)
+	return {}
 
 
 func _update_continuous(model: RunSimulation, delta: float, mode: Dictionary) -> void:

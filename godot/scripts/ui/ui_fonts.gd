@@ -66,6 +66,24 @@ func fit(
 	text(canvas, value, position, fitted, color, align, weight, role)
 
 
+func fit_ellipsized(canvas: CanvasItem, value: String, position: Vector2, size: float,
+		max_width: float, color: Color, weight: int) -> void:
+	if value.is_empty() or max_width <= 0:
+		return
+	var font: Font = font_for("ui", weight)
+	var pixels: int = roundi(maxf(11, size * ui_scale))
+	var label: String = value
+	if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+		var length: int = value.length() - 1
+		label = value.left(length) + "…"
+		while length > 0 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+			length -= 1
+			label = value.left(length) + "…"
+		if length == 0 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+			return
+	text(canvas, label, position, size, color, "left", weight)
+
+
 func title(canvas: CanvasItem, value: String, position: Vector2, size: float) -> void:
 	var shadow: float = maxf(2, size * ui_scale * 0.065)
 	text(canvas, value, position + Vector2.ONE * shadow, size, Color(0.067, 0.059, 0.051, 0.72),

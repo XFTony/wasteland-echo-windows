@@ -6,6 +6,7 @@ signal changed
 signal run_requested
 signal fullscreen_requested
 signal startup_requested
+signal pause_settings_closed
 
 enum Screen { MENU, RUNNING, PAUSED, UPGRADE, FIELD_SHOP, RESULT_WIN, RESULT_LOSE }
 enum Page { MAIN, DEPLOYMENT, INVENTORY, SHOP, SETTINGS, CREDITS, WORKSHOP }
@@ -71,15 +72,21 @@ func action(command: String) -> void:
 		pending_binding = ""
 		message = ""
 	elif type == "back":
-		page = Page.INVENTORY if page == Page.WORKSHOP else Page.DEPLOYMENT if page == Page.INVENTORY else Page.MAIN
 		pending_binding = ""
+		if page == Page.SETTINGS:
+			message = ""
+		if screen == Screen.PAUSED and page == Page.SETTINGS:
+			page = Page.DEPLOYMENT
+			pause_settings_closed.emit()
+		else:
+			page = Page.INVENTORY if page == Page.WORKSHOP else Page.DEPLOYMENT if page == Page.INVENTORY else Page.MAIN
 	elif type == "deploy":
 		save_data.selectedMode = "endless"
 		store.persist()
 		run_requested.emit()
 	elif type == "fullscreen":
 		fullscreen_requested.emit()
-	elif type == "replayStartup":
+	elif type == "replayStartup" and screen == Screen.MENU:
 		startup_requested.emit()
 	elif type.begins_with("select"):
 		_select(type.trim_prefix("select"), value)
@@ -103,8 +110,12 @@ func action(command: String) -> void:
 	elif type == "workshopPage":
 		workshop_page = maxi(0, int(value))
 	elif type == "settingsSection":
-		settings_section = 1 if value == "controls" else 0
+		settings_section = maxi(0, ["general", "assists", "controls"].find(value))
 		pending_binding = ""
+		message = ""
+	elif type == "cancelBinding":
+		pending_binding = ""
+		message = ""
 	elif type == "buy":
 		_buy(value)
 	elif type == "equip":

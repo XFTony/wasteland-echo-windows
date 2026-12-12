@@ -4,9 +4,16 @@ extends RefCounted
 
 
 func definition_for(model: RunSimulation, enemy: Dictionary) -> Dictionary:
+	if enemy.has("bossDefinitionId"):
+		var id: Variant = enemy.bossDefinitionId
+		return model.catalog.parameters("bosses", str(id)) if id != null else {}
+	return definition_for_type(model, str(enemy.type))
+
+
+func definition_for_type(model: RunSimulation, enemy_type: String) -> Dictionary:
 	for id: String in model.catalog.all("bosses"):
 		var definition: Dictionary = model.catalog.parameters("bosses", id)
-		if definition.enemyId == enemy.type:
+		if definition.enemyId == enemy_type:
 			return definition
 	return {}
 

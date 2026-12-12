@@ -8,6 +8,58 @@ const MECHANIC_UPGRADES: Array[String] = [
 ]
 
 
+static func weapon_limitation(id: String, weapon: Dictionary) -> String:
+	var kind: String = str(weapon.get("attackType", "projectile"))
+	var melee: bool = kind in ["slash", "slam"]
+	var wave: bool = kind == "slash" and float(weapon.get("waveDamage", 0.4)) > 0
+	match id:
+		"projectile":
+			return "弹数加成不生效" if melee else ""
+		"pierce":
+			if wave:
+				return "近身挥击不穿透，剑气穿透加成保留"
+			return "穿透加成不生效" if kind in ["slash", "slam", "disc", "explosive"] else ""
+		"velocity":
+			if wave:
+				return "弹速不生效，剑气射程加成保留"
+			if melee:
+				return "弹速与远程射程加成不生效"
+			return "弹速不生效，射线范围加成保留" if kind == "beam" else ""
+		"caliber":
+			return "弹体增大不生效，击退加成保留" if melee else ""
+		"meleeReach":
+			return "近战范围加成不生效" if not melee else ""
+		"blastRadius":
+			return "爆炸范围加成不生效" if kind not in ["slam", "explosive"] else ""
+		"blastFocus":
+			return "爆炸范围不生效，伤害加成保留" if kind not in ["slam", "explosive"] else ""
+		"ricochetCoil":
+			return "额外弹射不生效" if kind != "disc" else ""
+		"chillAmplifier":
+			return "减速延长不生效" if float(weapon.get("slowDuration", 0)) <= 0 else ""
+		"swarmProtocol":
+			return "弹数不生效，攻速与伤害修正保留" if melee else ""
+		"penetratorDoctrine":
+			if wave:
+				return "近身穿透与弹体增益不生效，伤害和剑气穿透保留"
+			return "穿透与弹体增益不生效，伤害保留" if melee else "穿透不生效，其他加成保留" if kind in ["disc", "explosive"] else ""
+		"pressureBarrel":
+			if wave:
+				return "散布收束不生效，剑气射程加成保留"
+			if melee:
+				return "散布收束与远程射程加成不生效"
+			return "散布收束不生效，射程加成保留" if kind in ["beam", "disc", "explosive"] else ""
+		"arcNetwork":
+			if wave:
+				return "弹速增益不生效，伤害与剑气穿透保留"
+			if melee:
+				return "弹速与穿透不生效，伤害加成保留"
+			return "弹速不生效，伤害与穿透保留" if kind == "beam" else "穿透不生效，其他加成保留" if kind in ["disc", "explosive"] else ""
+		"executionCapacitor":
+			return "蓄能增伤保留，额外穿透不生效" if kind in ["slash", "slam", "disc", "explosive"] else ""
+	return ""
+
+
 static func apply(content_id: String, player: Dictionary, run: Dictionary) -> bool:
 	if content_id in MECHANIC_UPGRADES:
 		var next_level: int = int(run.upgrades.get(content_id, 0)) + 1

@@ -49,15 +49,13 @@ func configure(source: MapObstacle, style: MapArtProfile) -> void:
 	queue_redraw()
 
 
-func update_occlusion(player: Dictionary, enemies: Array[Dictionary], view: Rect2) -> void:
+func update_occlusion(player: Dictionary, nearby_enemies: Array[Dictionary], view: Rect2) -> void:
 	visible = view.grow(120).intersects(visual_rect)
 	if not visible:
 		return
 	var covered: bool = _covers_actor(player, 24, 80)
 	if not covered and _height > 0:
-		for enemy: Dictionary in enemies:
-			if not enemy.active or GeometryRules.distance_squared(player.x, player.y, enemy.x, enemy.y) > 380 * 380:
-				continue
+		for enemy: Dictionary in nearby_enemies:
 			if _covers_actor(enemy, maxf(20, float(enemy.radius) * 2), 70 if not enemy.boss else 108):
 				covered = true
 				break

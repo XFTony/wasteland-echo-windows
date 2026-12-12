@@ -8,6 +8,7 @@ extends Node2D
 @export var art_profile: MapArtProfile
 var visible_world: Rect2 = Rect2(0, 0, 1280, 720)
 var animation_frame: int = 0
+var _scenery_timing: Array[Vector2i] = []
 var _visuals: Dictionary = {}
 var _fonts := UiFonts.new()
 var _patina_regions: Array[Rect2] = []
@@ -38,6 +39,13 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://content/game_catalog.tres"):
 		var catalog: GameCatalog = load("res://content/game_catalog.tres") as GameCatalog
 		_visuals = catalog.metadata.get("worldVisuals", {})
+	if definition != null:
+		var scenery: Dictionary = _visuals.get("scenery", {})
+		for item: Dictionary in definition.layout.scenery:
+			var visual: Dictionary = scenery.get(item.type, {})
+			var timing := Vector2i(int(visual.get("period", 0)), int(visual.get("onFrames", 0)))
+			if timing.x > 0 and timing not in _scenery_timing:
+				_scenery_timing.append(timing)
 	var container: Node = get_node_or_null("Obstacles")
 	var drawings: Array = _visuals.get("obstacles", {}).get(str(definition.content_id), []) if definition != null else []
 	if container != null:
@@ -72,9 +80,17 @@ func current_layout() -> Dictionary:
 	return result
 
 
-func update_view(rect: Rect2) -> void:
+func update_view(rect: Rect2, frame: int) -> void:
+	var needs_redraw: bool = rect != visible_world
+	if not needs_redraw:
+		for timing: Vector2i in _scenery_timing:
+			if (frame % timing.x >= timing.y) != (animation_frame % timing.x >= timing.y):
+				needs_redraw = true
+				break
 	visible_world = rect
-	queue_redraw()
+	animation_frame = frame
+	if needs_redraw:
+		queue_redraw()
 
 
 func has_painted_ground() -> bool:

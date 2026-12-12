@@ -11,6 +11,9 @@ const WHITE: Color = Color("f6e9c7")
 const GOLD: Color = Color("d7b75b")
 const MUTED: Color = Color("c1b28d")
 const ORANGE: Color = Color("b55238")
+const SIGNAL: Color = Color("e0b571")
+const SIGNAL_READY: Color = Color("9cccb3")
+const SIGNAL_CONTESTED: Color = Color("e99575")
 
 
 static func tag(rect: Rect2, torn: bool = false) -> PackedVector2Array:

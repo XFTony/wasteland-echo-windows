@@ -9,6 +9,8 @@ var index: int = 0
 var level: int = 0
 var fonts: UiFonts
 var catalog: GameCatalog
+var path_accent: Color = Color.TRANSPARENT
+var path_equipped: bool = false
 var reduced_motion: bool = false
 var two_rows: bool = false
 var navigation_focus_enabled: bool = false
@@ -26,10 +28,10 @@ func _ready() -> void:
 	pivot_offset = size / 2
 	_base_rotation = 0.0 if two_rows or reduced_motion else (index - 1.5) * 0.022
 	pressed.connect(func() -> void: action_requested.emit("upgrade:" + str(option.id)))
-	mouse_entered.connect(_update_hover)
-	mouse_exited.connect(_update_hover)
-	focus_entered.connect(_update_hover)
-	focus_exited.connect(_update_hover)
+	mouse_entered.connect(wake_animation)
+	mouse_exited.connect(wake_animation)
+	focus_entered.connect(wake_animation)
+	focus_exited.connect(wake_animation)
 	_process(0)
 
 
@@ -38,6 +40,8 @@ func _process(delta: float) -> void:
 	var active: bool = interaction_active()
 	var target: float = 1.0 if active else 0.0
 	_hover += (target - _hover) * (1.0 if reduced_motion else 1 - exp(-minf(delta, 0.1) * 19))
+	if absf(target - _hover) < 0.002:
+		_hover = target
 	var progress: float = 1.0 if reduced_motion else clampf((_age - index * 0.045) / 0.27, 0, 1)
 	var ease: float = 1 - pow(1 - progress, 3)
 	var lift: float = 0.0 if reduced_motion else (1 - ease) * 16 - _hover * (3 if two_rows else 12)
@@ -47,6 +51,8 @@ func _process(delta: float) -> void:
 	modulate.a = 0.2 + progress * 0.8
 	z_index = 1 if active else 0
 	queue_redraw()
+	if progress >= 1.0 and _hover == target:
+		set_process(false)
 
 
 func _draw() -> void:
@@ -78,9 +84,17 @@ func _draw() -> void:
 		draw_circle(number_point, 7 if not tiny else 6, Color("e6c781"))
 	fonts.text(self, str(index + 1), number_point,
 		11 if tiny else 14, RadioPaint.INK, "center", 900, "mono")
-	fonts.fit(self, str(family_style.label) + " / " + str(rarity.label),
+	var build_label: String = str(option.get("buildLabel", ""))
+	var header: String = str(family_style.label) + " / " + str(rarity.label) if build_label.is_empty() else build_label
+	var header_color: Color = RadioPaint.INK
+	if path_accent.a > 0:
+		header_color = path_accent.darkened(0.62)
+		draw_rect(Rect2(header_rect.end.x - 39, header_y + 9, 36, 2), path_accent.darkened(0.32))
+		if path_equipped:
+			header += " · 当前武器"
+	fonts.fit(self, header,
 		Vector2(header_rect.end.x - 3, header_y), 10 if tiny else 12, header_rect.size.x - 30,
-		RadioPaint.INK, "right", 800, 9)
+		header_color, "right", 800, 9)
 	if tiny:
 		UpgradeGlyph.paint(self, catalog, option.id, Vector2(41, size.y * 0.6), minf(50, size.y * 0.55))
 	else:
@@ -108,8 +122,9 @@ func _draw() -> void:
 				fonts.text(self, notes[row], Vector2(content_x, size.y * (0.76 if lower_template else 0.78) + row * 14), 12, Color("685334"), "center", 700)
 		var footer: float = size.y * (0.865 if lower_template else 0.89)
 		var pale_footer: bool = option.get("rarity") == "prototype"
-		fonts.text(self, "可重复 · 第%d次" % (level + 1) if option.get("repeatable", false) else "装配 %d/%d" % [mini(level + 1, int(option.max)), option.max],
-			Vector2(size.x * 0.36, footer), 11, RadioPaint.INK if pale_footer else Color("f0ddae"), "left", 900)
+		var footer_label: String = "可重复 · 第%d次" % (level + 1) if option.get("repeatable", false) else "装配 %d/%d" % [mini(level + 1, int(option.max)), option.max]
+		fonts.fit(self, footer_label, Vector2(size.x * 0.36, footer), 11, size.x * 0.52,
+			RadioPaint.INK if pale_footer else Color("f0ddae"), "left", 900, 10)
 		var count: int = 0 if option.get("repeatable", false) else mini(8, int(option.max))
 		var pip: float = minf(8, (size.x * 0.43 - count * 3) / maxi(1, count))
 		for item: int in range(count):
@@ -142,5 +157,5 @@ func interaction_active() -> bool:
 	return has_focus() if navigation_focus_enabled else is_hovered()
 
 
-func _update_hover() -> void:
-	queue_redraw()
+func wake_animation() -> void:
+	set_process(true)

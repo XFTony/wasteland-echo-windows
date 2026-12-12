@@ -57,11 +57,18 @@ static func weapon_modifiers(run: Dictionary, weapon_id: String = "") -> Diction
 	}
 
 
+static func earned_scrap(run: Dictionary) -> float:
+	# Subtract resale receipts because those coins already counted as earned.
+	var market: Dictionary = run.get("fieldMarket", {})
+	return maxf(0, float(run.get("scrap", 0)) + float(market.get("spent", 0)) - float(market.get("recycled", 0)))
+
+
 static func payout(run: Dictionary, stage: Dictionary, mode: Dictionary, result: String) -> Dictionary:
 	var victory: bool = result == "win"
-	var legacy: int = int(run.scrap) + floori(float(run.kills) / 10)
+	var collected: float = earned_scrap(run)
+	var legacy: int = floori(collected) + floori(float(run.kills) / 10)
 	legacy += int(mode.get("winReward", 0)) if victory else 0
-	var copper: float = float(run.scrap) * 12 + float(run.kills) * 2 + float(run.eliteKills) * 15
+	var copper: float = collected * 12 + float(run.kills) * 2 + float(run.eliteKills) * 15
 	copper += 120 if victory else 0
 	copper *= float(stage.get("copperMultiplier", 1)) * float(run.player.copperMultiplier)
 	return {"legacyScrap": legacy, "copper": maxi(0, floori(copper)),

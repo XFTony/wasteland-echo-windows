@@ -4,7 +4,7 @@
 
 ## 开始体验
 
-- 当前独立程序：`../output/card-layout-cleanup/windows/WastelandEcho.exe`，双击即可，不需要安装 Godot、Node.js 或浏览器。先正常退出正在游玩的旧版，再启动新版，避免两个窗口同时写入个人进度；旧包保留作回退。
+- 当前独立程序：`../output/builds-market/windows/WastelandEcho.exe`；也可双击根目录的 `启动流派试玩版.cmd`。请先退出旧版再启动，继续使用原存档。流派和交易规则见[说明](../docs/design/build-paths-and-field-market.md)。
 - 源码开发：双击根目录的 `启动Godot开发版.cmd`，或用 Godot 4.7.2 打开本目录 `project.godot` 后按 F5。首次导入缓存由 Godot 创建，原生项目所需素材已入 Git。
 - 旧进度导入：双击根目录 `Godot存档导入与备份.cmd`。选择旧版导出的 JSON，先核对预览，再确认导入；新版原有进度会自动备份。工具不扫描、修改原版 WebView2 内部数据。
 
