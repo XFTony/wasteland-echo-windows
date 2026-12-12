@@ -255,7 +255,7 @@ func _test_visual() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	await process_frame
-	game.call("_start_run", {"seed": 148, "tutorial": false})
+	game.call("_start_run", {"seed": 148, "tutorial": false, "contract": "classic"})
 	var model: RunSimulation = game.get("simulation")
 	var world: WorldView = game.get("world")
 	var operation: FieldOperation = model.field_operation

@@ -183,7 +183,15 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_START:
 				_handle_action("fieldClose" if simulation.screen == GameSession.Screen.FIELD_SHOP else "pause")
 			JOY_BUTTON_B, JOY_BUTTON_BACK:
+				if event.button_index == JOY_BUTTON_B and simulation.screen == GameSession.Screen.RUNNING and simulation.run.placement == null:
+					_handle_action("dash")
+					get_viewport().set_input_as_handled()
+					return
 				_handle_action("fieldClose" if simulation.screen == GameSession.Screen.FIELD_SHOP else "resume" if simulation.screen == GameSession.Screen.PAUSED else "menu" if simulation.screen in [GameSession.Screen.RESULT_WIN, GameSession.Screen.RESULT_LOSE] else "cancelPlacement")
+			JOY_BUTTON_LEFT_SHOULDER:
+				if simulation.screen == GameSession.Screen.RUNNING:
+					_handle_action("swap")
+					get_viewport().set_input_as_handled()
 			JOY_BUTTON_Y:
 				_handle_action("deploy")
 			JOY_BUTTON_A:
@@ -210,7 +218,7 @@ func _start_run(options: Dictionary = {}) -> void:
 	world.name = "WorldView"
 	$World.add_child(world)
 	world.configure(simulation, assets, map)
-	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true,
+	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true, "contract": session.contract,
 		"tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
 	run_options.merge(options, true)
 	simulation.start_run(run_options)
@@ -353,6 +361,19 @@ func _handle_action(command: String) -> void:
 		"fieldPage":
 			simulation.arsenal.cancel_change(simulation)
 			simulation.run.fieldMarket.page = int(value)
+		"dash":
+			simulation.relay.dash(simulation)
+			return
+		"swap":
+			simulation.relay.request_swap(simulation)
+			return
+		"relayChoice":
+			simulation.relay.choose(simulation, value)
+		"relayRoll":
+			simulation.relay.reroll(simulation)
+		"relayAuto":
+			if simulation.screen in [GameSession.Screen.RELAY, GameSession.Screen.RUNNING]:
+				simulation.relay.automatic = not simulation.relay.automatic
 		"deploy":
 			simulation.structures.begin(simulation)
 		"cancelPlacement":
@@ -417,6 +438,15 @@ func _handle_run_key(event: InputEventKey) -> void:
 			_handle_action("fieldClose")
 		else:
 			_handle_action("pause")
+	elif simulation.screen == GameSession.Screen.RUNNING and GameInput.event_code(event) == RelayRules.dash_key(bindings):
+		_handle_action("dash")
+	elif simulation.screen == GameSession.Screen.RUNNING and GameInput.event_code(event) == RelayRules.swap_key(bindings):
+		_handle_action("swap")
+	elif simulation.screen == GameSession.Screen.RELAY:
+		for index: int in range(simulation.relay.options.size()):
+			if controls.matches(event, bindings, "upgrade%d" % (index + 1), "Digit%d" % (index + 1)):
+				_handle_action("relayChoice:" + simulation.relay.options[index])
+				return
 	elif controls.matches(event, bindings, "pause", "KeyP"):
 		_handle_action("fieldClose" if simulation.screen == GameSession.Screen.FIELD_SHOP else "pause")
 	elif controls.matches(event, bindings, "interact", "KeyE") or event.physical_keycode == KEY_ENTER and simulation.screen == GameSession.Screen.RUNNING:

@@ -16,6 +16,9 @@ var _market_cards: Array[Dictionary] = []
 var _market_frame: Dictionary = {}
 var _market_action: RadioButton
 var _tutorial_action: RadioButton
+var _swap_action: RadioButton
+var _auto_action: RadioButton
+var _dash_action: RadioButton
 var _interaction: RunSimulation.Interaction = RunSimulation.Interaction.NONE
 var _using_gamepad: bool = false
 var _navigation_focus_enabled: bool = false
@@ -43,6 +46,10 @@ func _process(_delta: float) -> void:
 func _update_running_controls() -> void:
 	_interaction = model.interaction()
 	_market_action.visible = _interaction != RunSimulation.Interaction.NONE
+	if is_instance_valid(_swap_action):
+		_swap_action.visible = not model.relay.spare.is_empty()
+		_auto_action.visible = _swap_action.visible
+		_dash_action.visible = _swap_action.visible
 	if is_instance_valid(_tutorial_action):
 		_tutorial_action.visible = bool(model.run.tutorial.active)
 		_tutorial_action.position = _tutorial_rect().position + Vector2(292, 82)
@@ -98,9 +105,18 @@ func refresh() -> void:
 		_button("pause", "Ⅱ", Rect2(size.x - 48, 17, 32, 32))
 		_market_action = _button("fieldOpen", "", Rect2(size.x - 314, size.y - 118, 300, 66))
 		_market_action.hit_only = true
+		if model.relay.enabled:
+			_swap_action = _button("swap", "", Rect2(14, size.y - 118, 210, 74))
+			_swap_action.hit_only = true
+			_auto_action = _button("relayAuto", "", Rect2(224, size.y - 118, 80, 74))
+			_auto_action.hit_only = true
+			_dash_action = _button("dash", "", Rect2(312, size.y - 118, 116, 41))
+			_dash_action.hit_only = true
 		if model.run.tutorial.active:
 			_tutorial_action = _button("skipTutorial", "跳过教学", Rect2(_tutorial_rect().position + Vector2(292, 82), Vector2(74, 27)))
 		_update_running_controls()
+	elif model.screen == GameSession.Screen.RELAY:
+		RelayView.controls(self)
 	elif model.screen == GameSession.Screen.UPGRADE:
 		_build_upgrade()
 	elif model.screen == GameSession.Screen.FIELD_SHOP:
@@ -153,6 +169,8 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.045, 0.79))
 	match model.screen:
+		GameSession.Screen.RELAY:
+			RelayView.paint(self)
 		GameSession.Screen.UPGRADE:
 			var narrow: bool = size.y < 600
 			var two_rows: bool = size.x < 780 or size.y < 430
@@ -342,6 +360,7 @@ func _draw_running_hints() -> void:
 	var run: Dictionary = model.run
 	var settings: Dictionary = model.save.settings
 	_draw_field_operation()
+	RelayView.hud(self)
 	if settings.showControlHints:
 		var hint_width: float = minf(530 if _using_gamepad else 570, size.x - 28)
 		RadioPaint.surface(self, Rect2(14, size.y - 35, hint_width, 23))
@@ -747,6 +766,13 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 		var note: String = "标价 %d 拾荒币" % state.price
 		if int(state.tier) > 0:
 			note = "%s · %d阶 · 调校+%d" % ["已装备" if equipped else "备用武器", state.tier, state.calibration]
+		if model.relay.enabled and not equipped:
+			var pair: String = RelayRules.pair(model.run.player.weaponId, item.id)
+			if int(state.tier) > 0:
+				note = "%s %d阶 +%d" % ["副武器" if model.relay.spare == item.id else "库存", state.tier, state.calibration]
+			else:
+				note = "购入接力"
+			note += " · " + str(RelayRules.PAIRS[pair][0])
 		if not state.switchWarnings.is_empty():
 			note += "  /  %d项改件需确认" % state.switchWarnings.size()
 		fonts.fit_ellipsized(self, note, Vector2(rect.position.x + 10, rect.end.y - 53), 11 if compact else 12,
@@ -851,7 +877,10 @@ func _draw_pause() -> void:
 		21, RadioPaint.PAPER, "right", 900, "mono")
 	draw_line(point + Vector2(25, 64 if compact else 76),
 		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), Color("564f3c"))
-	fonts.fit(self, "手柄 Menu / B 继续 · A 确认" if _using_gamepad else "P / Esc 继续 · 方向键选择",
+	var help: String = "手柄 Menu / B 继续 · A 确认" if _using_gamepad else "P / Esc 继续 · 方向键选择"
+	if not model.relay.chips.is_empty():
+		help = "芯片   " + RelayView.chip_names(model.relay)
+	fonts.fit(self, help,
 		Vector2(rect.get_center().x, rect.end.y - 23), 12, rect.size.x - 36,
 		RadioPaint.MUTED, "center", 700, 9)
 
@@ -901,6 +930,11 @@ func _draw_result() -> void:
 	var summary: String = "累计拾荒 %d · 局内消费 %d · 消费不扣结算奖励" % [floori(EconomyRules.earned_scrap(run)), floori(float(run.fieldMarket.spent))]
 	if model.field_operation.extracted:
 		summary = "%s · 安全撤离 · 累计拾荒 %d" % [model.field_operation.title, floori(EconomyRules.earned_scrap(run))]
+	if model.relay.enabled:
+		var extra: String = "已达标" if float(run.elapsed) >= RelayRules.RECORD_AT else "目标 90 秒"
+		if model.relay.new_record:
+			extra += " · 新纪录"
+		summary += "   /   %s · %s · 接力 %d 次" % [RelayRules.CONTRACTS[model.relay.mode][0], extra, model.relay.releases]
 	fonts.fit(self, summary, point + Vector2(inset, 70 if compact else 83 * visual), 11 if compact else 14 * visual,
 		float(data.width) - inset * 2, RadioPaint.PAPER, "left", 700, 10)
 	var primary: Array[Array] = [["存活时间", _time(float(run.elapsed) if run.endless else minf(float(run.elapsed), float(run.duration))), RadioPaint.WHITE],
@@ -926,8 +960,14 @@ func _draw_result() -> void:
 		fonts.text(self, secondary[index][0], Vector2(point.x + inset + 14, y), 10 if compact else 12 * visual, RadioPaint.MUTED, "left", 700)
 		fonts.fit(self, secondary[index][1], Vector2(point.x + inset + float(data.leftW) - 15, y), 12 if compact else 15 * visual,
 			float(data.leftW) * 0.52, RadioPaint.GOLD if index == 5 else RadioPaint.WHITE, "right", 900, 10)
+	if model.relay.enabled:
+		var next_y: float = float(data.bodyY) + float(data.bodyH) * 0.45
+		fonts.fit_ellipsized(self, RelayRules.suggestion(model.save), Vector2(float(data.rightX) + 14, next_y),
+			11 if compact else 13 * visual, float(data.rightW) - 28, RelayView.TINT, 800)
 	fonts.text(self, "本局新增", Vector2(float(data.rightX) + 14, float(data.bodyY) + (19 if compact else 23 * visual)), 13 if compact else 16 * visual, accent, "left", 900)
 	var progression: Array[String] = []
+	for stamp: String in model.relay.stamps:
+		progression.append("接力收录 · " + str(RelayRules.PAIRS[stamp][0]))
 	for reward: Dictionary in run.get("masteryRewards", []):
 		progression.append("精通 Lv.%d「%s」" % [reward.level, reward.name])
 	for unlock: Dictionary in run.get("unlockRewards", []):

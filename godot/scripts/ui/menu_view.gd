@@ -75,6 +75,8 @@ func _draw() -> void:
 			_draw_credits()
 		GameSession.Page.WORKSHOP:
 			WorkshopPage.paint(self)
+		GameSession.Page.RELAY_ARCHIVE:
+			RelayView.archive(self)
 
 
 func _request_refresh() -> void:
@@ -114,6 +116,8 @@ func _refresh() -> void:
 			CreditsPage.build(self)
 		GameSession.Page.WORKSHOP:
 			WorkshopPage.build(self)
+		GameSession.Page.RELAY_ARCHIVE:
+			add_action_button("back", "返回部署", Rect2(size.x - 192, 31, 152, 38))
 	for button: RadioButton in _buttons:
 		if visible and not button.disabled and not previous_focus.is_empty() and button.action_id == previous_focus:
 			button.grab_focus()
@@ -259,6 +263,9 @@ func _build_deployment() -> void:
 	var margin: Vector2 = layout.margin
 	add_action_button("back", "返回营地", Rect2(size.x - margin.x - (94 if compact else 142),
 		margin.y + (3 if compact else 9), 94 if compact else 142, 31 if compact else 48))
+	add_action_button("relayArchive", "接力图鉴  %d / 6" % RelayRules.stamps(session.save_data).size(),
+		Rect2(size.x - margin.x - (267 if compact else 356), margin.y + (3 if compact else 9),
+			160 if compact else 198, 31 if compact else 48))
 	var left: Rect2 = layout.left
 	var caption: float = 52 if compact else 98
 	var portrait_y: float = left.position.y + (30 if compact else 48)
@@ -284,6 +291,8 @@ func _build_deployment() -> void:
 	var next: RadioButton = add_action_button("mapNext", "›", Rect2(right.end.x - pad - arrow, arrow_y, arrow, arrow))
 	previous.caption_size = maxf(18, arrow * 0.62)
 	next.caption_size = previous.caption_size
+	var contract_y: float = content_y + selector_height + gap
+	add_action_button("contract", "切换委托  ›", Rect2(right.end.x - 160, contract_y, 138, 34))
 	var readout_y: float = content_y + selector_area + gap * 3
 	add_action_button("deploy", "进入地图 · 连续生存", Rect2(right.position.x,
 		readout_y + (34 if compact else 76) + gap, right.size.x, 42 if compact else 68), true)
@@ -320,8 +329,9 @@ func _draw_deployment() -> void:
 		10 if compact else 13, right.size.x - 145, RadioPaint.PAPER, "center", 700, 10)
 	var detail_y: float = y + selector_height + gap
 	var text_x: float = right.position.x + (18 if compact else 30)
-	fonts.title(self, "连续生存", Vector2(text_x, detail_y + 18), 19 if compact else 27)
-	var lines: Array[String] = ["移动躲避 · 自动瞄准射击", "拾取经验 · 交易站购枪改装",
+	var contract: Array = RelayRules.CONTRACTS[session.contract]
+	fonts.title(self, contract[0], Vector2(text_x, detail_y + 18), 19 if compact else 27)
+	var lines: Array[String] = [contract[1], "移动避敌 · 自动射击 · 交易站可换装",
 		"%d 秒后守信标 · 领币并解锁二选一补给" % FieldOperation.SIGNAL_AT,
 		"%d:%02d 后可回信标撤离，也可继续战斗" % [floori(FieldOperation.EXTRACTION_AT / 60), int(FieldOperation.EXTRACTION_AT) % 60]]
 	for index: int in range(lines.size()):
@@ -331,10 +341,11 @@ func _draw_deployment() -> void:
 	var readout_y: float = y + selector_area + gap * 3
 	draw_rect(Rect2(right.position.x, readout_y, right.size.x, 34 if compact else 76),
 		Color(0.063, 0.059, 0.047, 0.92))
-	var values: Array[String] = ["持续计时", "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
+	var record: int = RelayRules.record(session.save_data, session.selected("Map"), session.contract)
+	var values: Array[String] = ["持续计时" if session.contract == "classic" else "%d 秒" % record, "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
 	for index: int in range(3):
 		var x: float = right.position.x + index * right.size.x / 3 + (9 if compact else 15)
-		fonts.text(self, ["生存", "威胁", "补给"][index], Vector2(x, readout_y + (11 if compact else 24)),
+		fonts.text(self, ["生存" if session.contract == "classic" else "本图最佳", "威胁", "补给"][index], Vector2(x, readout_y + (11 if compact else 24)),
 			10 if compact else 12, RadioPaint.MUTED, "left", 900)
 		fonts.text(self, values[index], Vector2(x, readout_y + (24 if compact else 52)),
 			13 if compact else 18, RadioPaint.PAPER, "left", 900)

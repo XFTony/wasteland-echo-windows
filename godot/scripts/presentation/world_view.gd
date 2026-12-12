@@ -144,9 +144,12 @@ func consume(events: Array[Dictionary]) -> void:
 					"duration": 0.18, "color": impact_color})
 			if event.type == "weaponImpact" and event.get("kind") == "slam":
 				_camera_kick = minf(2, _camera_kick + 0.75)
+		elif event.type == "relayPulse" and _effects.size() < 128:
+			_effects.append({"x": event.x, "y": event.y, "age": 0.0, "duration": 0.34,
+				"pulse": event.radius, "color": event.color})
 		elif event.type == "weaponArc" and _effects.size() < 128:
 			_effects.append({"x": event.x, "y": event.y, "from": Vector2(event.fromX, event.fromY),
-				"age": 0.0, "duration": 0.13, "color": "#9bd8e0"})
+				"age": 0.0, "duration": 0.13, "color": event.get("color", "#9bd8e0")})
 		elif event.type == "buildStrike" and _effects.size() < 128:
 			_effects.append({"x": event.x, "y": event.y, "path": event.path, "angle": event.angle,
 				"reach": event.reach, "radial": event.get("radial", false), "age": 0.0, "duration": 0.24, "color": event.color})
@@ -248,6 +251,13 @@ func _draw() -> void:
 		_draw_projectile(projectile)
 	_draw_structures()
 	var player: Dictionary = _model.run.player
+	if float(_model.run.elapsed) <= _model.relay.dash_until:
+		var center := Vector2(player.x, player.y)
+		var heading: Vector2 = _model.relay.dash_direction
+		for i: int in range(-2, 3):
+			var head: Vector2 = center - heading * 8 + heading.orthogonal() * (i * 6)
+			draw_line(head, head - heading * (65 - absi(i) * 15), Color("a0ecd6", 0.7 - absf(i) * 0.16), 3)
+		draw_arc(center, 24, heading.angle() - 1.4, heading.angle() + 1.4, 20, Color("baf5d7"), 3)
 	_canvas.draw_set_transform(Vector2(player.x, float(player.y) + 1), 0, Vector2(1, 0.36))
 	_canvas.draw_circle(Vector2.ZERO, 15, Color(0.04, 0.05, 0.055, 0.38))
 	_canvas.draw_set_transform(Vector2.ZERO)
@@ -363,7 +373,13 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 		var alpha: float = 1 - float(fx.age) / float(fx.duration)
 		var point := Vector2(fx.x, fx.y)
 		var color := Color(Color(fx.color), alpha)
-		if fx.has("path"):
+		if fx.has("pulse"):
+			var radius: float = maxf(2, float(fx.pulse) * (1.0 - alpha * alpha))
+			canvas.draw_arc(point, radius, 0, TAU, 56, Color(color, alpha * 0.78), 3)
+			for i: int in range(8):
+				var angle: float = TAU * i / 8
+				canvas.draw_arc(point, radius * 0.86, angle, angle + 0.46, 7, Color(color, alpha * 0.65), 2)
+		elif fx.has("path"):
 			_draw_build_strike(canvas, point, fx, color, 1 - alpha)
 		elif fx.has("from"):
 			var origin: Vector2 = fx.from

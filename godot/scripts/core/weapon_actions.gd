@@ -158,7 +158,7 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 	elif weapon.attackType in ["slash", "slam"]:
 		if run.attack != null:
 			return
-		var speed: float = minf(2.4, float(player.fireRateMultiplier) * float(refit.rate))
+		var speed: float = minf(2.4, float(player.fireRateMultiplier) * float(refit.rate)) / model.relay.interval_factor()
 		var windup: float = float(weapon.windup) / speed
 		var active_time: float = float(weapon.activeTime) / speed
 		var recovery: float = float(weapon.recovery) / speed

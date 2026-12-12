@@ -22,6 +22,7 @@ const suites = [
   ["card-layout", "tests/card_layout_test.gd", "GODOT_CARD_LAYOUT"],
   ["review-fixes", "tests/review_fixes_test.gd", "GODOT_REVIEW_FIXES"],
   ["builds-market", "tests/builds_market_test.gd", "GODOT_BUILDS_MARKET"],
+  ["weapon-relay", "tests/weapon_relay_test.gd", "GODOT_RELAY"],
   ["field-operation", "tests/field_operation_test.gd", "GODOT_FIELD_OPERATION"]
 ];
 const reports = {};
@@ -29,7 +30,7 @@ for (const [name, script, marker, flag] of suites) {
   const entry = script.endsWith(".tscn") ? [script] : ["--script",script];
   const result = spawnSync(executable, ["--headless","--path",project,
     "--log-file",path.join(output,`${name}-engine.log`), ...entry,
-    "--max-fps","60","--quit-after",["ui-interaction","review-fixes","builds-market"].includes(name) ? "600" : "30","--",flag||"--qa-smoke"], {
+    "--max-fps","60","--quit-after",["ui-interaction","review-fixes","builds-market","weapon-relay"].includes(name) ? "600" : "30","--",flag||"--qa-smoke"], {
     cwd:root, encoding:"utf8", windowsHide:true, timeout:60000, maxBuffer:8*1024*1024,
     env:{...process.env,APPDATA:path.join(output,"isolated-appdata")}
   });

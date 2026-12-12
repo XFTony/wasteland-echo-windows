@@ -53,6 +53,7 @@ func request_sale(model: RunSimulation, id: String) -> bool:
 func _recycle(model: RunSimulation, id: String) -> void:
 	var credit: int = recycle_value(model, id)
 	model.run.arsenal.erase(id)
+	model.relay.on_sale(model, id)
 	model.run.scrap += credit
 	var market: Dictionary = model.run.fieldMarket
 	market["recycled"] = int(market.get("recycled", 0)) + credit
@@ -196,15 +197,19 @@ func equip(model: RunSimulation, id: String) -> bool:
 		return false
 	if model.run.player.weaponId == id:
 		return true
+	activate(model, id)
+	model.run.fieldMarket.message = "已装备 %s · 升阶与校准按枪保留" % model.catalog.parameters("weapons", id).name
+	return true
+
+
+func activate(model: RunSimulation, id: String) -> void:
 	model.run.attack = null
+	model.relay.on_equip(model, id)
 	apply_mastery(model, id)
 	model.run.player.weaponId = id
 	model.run.player.aimTargetId = null
 	model.run.player.weaponCooldown = maxf(float(model.run.player.weaponCooldown), 0.12)
-	model.run.mechanics = MechanicSystem.create_state()
-	model.run.fieldMarket.message = "已装备 %s · 升阶与校准按枪保留" % model.catalog.parameters("weapons", id).name
 	model.push_event("weaponChanged", {"weaponId": id})
-	return true
 
 
 func improve(model: RunSimulation, id: String) -> bool:

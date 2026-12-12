@@ -41,6 +41,7 @@ var arsenal: Arsenal = Arsenal.new()
 var bosses: BossSystem = BossSystem.new()
 var upgrades: UpgradeDraftSystem = UpgradeDraftSystem.new()
 var progression: ProgressionSystem = ProgressionSystem.new()
+var relay := WeaponRelay.new()
 var field_operation: FieldOperation = FieldOperation.new()
 var _events: Array[Dictionary] = []
 var _drained: Array[Dictionary] = []
@@ -154,6 +155,8 @@ func start_run(options: Dictionary = {}) -> void:
 		"completed": false, "stepIndex": 0, "progress": 0.0}
 	setup_navigation()
 	field_operation.configure(self, bool(options.get("fieldOperation", false)))
+	relay = WeaponRelay.new()
+	relay.configure(self, str(options.get("contract", "classic")))
 	set_screen(GameSession.Screen.RUNNING)
 	var radio: Dictionary = catalog.metadata.survival.maps.get(map_id,
 		catalog.metadata.survival.maps.echo_district) if run.endless else stage
@@ -194,6 +197,10 @@ func tick(delta: float) -> void:
 	progress_tutorial("deployment", step)
 	if float(player.regenPerSecond) > 0 and float(player.noHitTime) >= 4:
 		player.hp = minf(float(player.maxHp), float(player.hp) + float(player.regenPerSecond) * step)
+	relay.tick(self, step)
+	if screen != GameSession.Screen.RUNNING:
+		compact_entities()
+		return
 	_update_player(step)
 	weapons.update(self, step)
 	if pow(float(run.input.moveX), 2) + pow(float(run.input.moveY), 2) > 0.04:
@@ -220,6 +227,7 @@ func tick(delta: float) -> void:
 	compact_entities()
 	if screen == GameSession.Screen.RUNNING:
 		field_operation.update(self, step)
+		relay.check_draft(self)
 	if not run.endless and float(run.elapsed) >= float(run.duration):
 		if run.rule == "survive" or float(run.extraction.hold) >= float(run.extraction.required):
 			finish_run("win")
@@ -467,6 +475,7 @@ func finish_run(result: String) -> void:
 		return
 	structures.cancel(self)
 	run.result = result
+	relay.settle(self)
 	progression.settle(self, result)
 	set_screen(GameSession.Screen.RESULT_WIN if result == "win" else GameSession.Screen.RESULT_LOSE)
 	push_event("result", {"result": result, "earned": run.settlement.earned,
@@ -507,6 +516,15 @@ func _selection(options: Dictionary, kind: String, category: String) -> String:
 	return requested if catalog.find(category, requested) != null else str(save["selected" + kind])
 
 
+func _move_player(player: Dictionary, dx: float, dy: float) -> void:
+	var edge: float = float(player.radius) + 24
+	player.x = clampf(float(player.x) + dx, edge, world_size - edge)
+	player.y = clampf(float(player.y) + dy, edge, world_size - edge)
+	obstacle_grid.query_unique(player.x, player.y, player.radius, _player_obstacles, _query_seen)
+	for obstacle: Dictionary in _player_obstacles:
+		GeometryRules.circle_rect_push_out(player, obstacle)
+
+
 func _update_player(delta: float) -> void:
 	var player: Dictionary = run.player
 	var input: Dictionary = run.input
@@ -517,13 +535,14 @@ func _update_player(delta: float) -> void:
 		var length: float = sqrt(squared)
 		x /= length
 		y /= length
-	player.x = clampf(float(player.x) + x * float(player.speed) * delta,
-		float(player.radius) + 24, world_size - float(player.radius) - 24)
-	player.y = clampf(float(player.y) + y * float(player.speed) * delta,
-		float(player.radius) + 24, world_size - float(player.radius) - 24)
-	obstacle_grid.query_unique(player.x, player.y, player.radius, _player_obstacles, _query_seen)
-	for obstacle: Dictionary in _player_obstacles:
-		GeometryRules.circle_rect_push_out(player, obstacle)
+	if float(run.elapsed) <= relay.dash_until + 0.000001:
+		# A long step could cross thin walls. Sweep in increments below the player radius.
+		var distance: float = WeaponRelay.DASH_SPEED * delta
+		var steps: int = maxi(1, ceili(distance / 5.0))
+		for i: int in range(steps):
+			_move_player(player, relay.dash_direction.x * distance / steps, relay.dash_direction.y * distance / steps)
+	else:
+		_move_player(player, x * float(player.speed) * delta, y * float(player.speed) * delta)
 	if run.attack != null:
 		player.lastAimX = run.attack.aimX
 		player.lastAimY = run.attack.aimY

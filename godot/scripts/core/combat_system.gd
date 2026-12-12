@@ -85,6 +85,8 @@ func commit_attack(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y
 	model.mechanics.after_shot(run)
 	player.weaponCooldown = interval if interval > 0 else maxf(1.0 / 60, float(weapon.interval)
 		/ (float(player.fireRateMultiplier) * float(refit.rate)))
+	if interval <= 0:
+		player.weaponCooldown *= model.relay.interval_factor()
 	model.push_event("shot", {"weaponId": weapon.id, "x": player.x, "y": player.y,
 		"aimX": aim_x, "aimY": aim_y, "attackId": run.shotsFired,
 		"attackType": weapon.get("attackType", "projectile"), "elapsed": run.elapsed,
@@ -126,6 +128,8 @@ func spawn_enemy(model: RunSimulation, kind: String, x: float, y: float) -> Dict
 		"bossDefinitionId": boss_definition.get("id"),
 		"knockbackResistance": definition.get("knockbackResistance", 0.0),
 		"actionCooldown": model.random.range_float(0.4, 1.4), "heading": 0.0})
+	if model.relay.mode == "rush":
+		enemy.speed *= 1.18
 	model.entity_id += 1
 	resolve_enemy_world(model, enemy)
 	model.enemies.append(enemy)
@@ -358,13 +362,13 @@ func damage_enemy(model: RunSimulation, enemy: Dictionary, amount: float, source
 		model.mechanics.on_critical_hit(model.run, enemy, source, applied, model.enemies,
 			model.damage_enemy, model.push_event)
 	if owner in ["player", "melee"] and source.get("weaponId") != null:
+		model.relay.on_hit(model, enemy)
 		var weapon: Dictionary = model.catalog.parameters("weapons", str(source.weaponId))
 		if float(weapon.get("slowDuration", 0)) > 0:
 			var duration: float = float(weapon.slowDuration) + float(model.run.player.get("chillDurationBonus", 0))
 			if bool(source.get("buildTrail", false)):
 				duration += 0.4
-			enemy["chillUntil"] = maxf(float(enemy.get("chillUntil", 0)), float(model.run.elapsed) + duration * (0.5 if enemy.boss else 1.0))
-			enemy["chillFactor"] = maxf(0.9, float(weapon.slowFactor)) if enemy.boss else float(weapon.slowFactor)
+			model.relay.effects.apply_chill(model, enemy, duration, float(weapon.slowFactor))
 	StatusWeaponRules.on_hit(model, enemy, source, requested)
 	if float(enemy.hp) <= 0:
 		kill_enemy(model, enemy, source)
@@ -373,6 +377,13 @@ func damage_enemy(model: RunSimulation, enemy: Dictionary, amount: float, source
 func damage_player(model: RunSimulation, amount: float, x: float, y: float, source: Dictionary) -> void:
 	var player: Dictionary = model.run.player
 	if float(player.invulnerable) > 0 or model.screen != GameSession.Screen.RUNNING:
+		return
+	if float(model.run.elapsed) <= model.relay.dash_until + 0.000001:
+		return
+	if model.relay.guards > 0:
+		model.relay.guards -= 1
+		player.invulnerable = player.invulnerabilityDuration
+		model.push_event("relayPulse", {"x": player.x, "y": player.y, "radius": 72, "color": "98eacb"})
 		return
 	var reduced: float = maxf(1, amount * (1 - float(player.armor)))
 	player.hp -= reduced
@@ -437,6 +448,7 @@ func kill_enemy(model: RunSimulation, enemy: Dictionary, source: Dictionary) -> 
 	model.push_event("kill", {"enemyId": enemy.id, "enemyType": enemy.type,
 		"x": enemy.x, "y": enemy.y, "elite": enemy.elite, "boss": enemy.boss})
 	model.enemy_pool.release(enemy)
+	model.relay.on_kill(model, enemy, owner)
 
 
 func spawn_pickup(model: RunSimulation, kind: String, x: float, y: float, value: float) -> Dictionary:
@@ -527,11 +539,12 @@ func update_pickups(model: RunSimulation, delta: float) -> void:
 			model.push_event("pickup", {"pickupType": pickup.type})
 
 
-func recall_loot(model: RunSimulation) -> void:
+func recall_loot(model: RunSimulation, radius: float = INF) -> void:
 	# A radio recall emits one cue, even for a full pool.
 	for pickup: Dictionary in model.pickups:
 		if pickup.active and pickup.type in ["xp", "scrap"]:
-			_collect(model, pickup)
+			if GeometryRules.distance_squared(pickup.x, pickup.y, model.run.player.x, model.run.player.y) <= radius * radius:
+				_collect(model, pickup)
 	model.compact_entities()
 
 

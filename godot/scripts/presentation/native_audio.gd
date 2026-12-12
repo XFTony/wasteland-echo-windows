@@ -167,7 +167,7 @@ func consume(events: Array[Dictionary]) -> void:
 				play_tone("pickup", 1.3 if event.get("pickupType") == "scrap" else 0.72)
 			"playerHit", "levelup", "boss":
 				play_tone(event.type)
-			"upgrade", "ui", "fieldMarketOpen", "fieldPurchase":
+			"upgrade", "ui", "fieldMarketOpen", "fieldPurchase", "relayChosen":
 				play_tone("ui")
 			"finalWave":
 				play_tone("boss", 0.72)
@@ -175,7 +175,11 @@ func consume(events: Array[Dictionary]) -> void:
 				play_tone("boss")
 			"fieldSignal":
 				play_tone("ui", 0.68)
-			"fieldSignalReady", "fieldSupply":
+			"relayDash":
+				play_tone("ui", 0.58)
+			"relaySkill":
+				play_tone("criticalHit", 0.72)
+			"fieldSignalReady", "fieldSupply", "relayDraft", "relayEvolved":
 				play_tone("levelup", 0.76)
 			"result":
 				play_tone("ui" if event.result == "retire" else "win" if event.result == "win" else "lose")
