@@ -43,7 +43,7 @@ func text(
 	point.y += (font.get_ascent(pixels) - font.get_descent(pixels)) / 2
 	# Browser middle baselines use different metrics from Godot's string baseline.
 	point.y -= pixels * (3.0 / 28.0 if role == "brand" else 0.12)
-	canvas.draw_string(font, point, value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, color)
+	canvas.draw_string(font, point.round(), value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, color)
 
 
 func tracked(canvas: CanvasItem, value: String, position: Vector2, size: float, tracking: float) -> void:
@@ -61,9 +61,23 @@ func fit(
 		color: Color = RadioPaint.WHITE, align: String = "left", weight: int = 400,
 		minimum: float = 11, role: String = "ui"
 ) -> void:
-	var estimated: float = value.length() * size * ui_scale * (0.66 if role == "mono" else 0.92)
-	var fitted: float = maxf(minimum, size * max_width / estimated) if estimated > max_width else size
-	text(canvas, value, position, fitted, color, align, weight, role)
+	if max_width <= 0 or value.is_empty():
+		return
+	var font: Font = font_for(role, weight)
+	var pixels: int = roundi(maxf(11, size * ui_scale))
+	var width: float = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+	if width > max_width:
+		pixels = maxi(roundi(minimum), floori(pixels * max_width / width))
+		while pixels > 11 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+			pixels -= 1
+		if font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+			var short: String = value
+			while not short.is_empty() and font.get_string_size(short + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > max_width:
+				short = short.left(-1)
+			if short.is_empty():
+				return
+			value = short + "…"
+	text(canvas, value, position, pixels / ui_scale, color, align, weight, role)
 
 
 func fit_ellipsized(canvas: CanvasItem, value: String, position: Vector2, size: float,

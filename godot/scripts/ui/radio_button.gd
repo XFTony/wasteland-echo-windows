@@ -1,6 +1,6 @@
 class_name RadioButton
 extends Button
-## Native focus and activation retain the original custom paper/cloth appearance.
+## Shared native mouse, controller and keyboard targets.
 
 signal action_requested(action_id: String)
 
@@ -40,41 +40,56 @@ func _ready() -> void:
 	pressed.connect(_on_pressed)
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
+	if action_id.begins_with("relayChoice:"):
+		mouse_entered.connect(_refresh_focus)
+		mouse_exited.connect(_refresh_focus)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+
+
+func _refresh_focus() -> void:
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused is RadioButton:
+		focused.queue_redraw()
 
 
 func _draw() -> void:
 	if fonts == null:
 		return
 	var active: bool = not disabled and (is_hovered() or has_focus())
+	if action_id.begins_with("relayChoice:") and has_focus():
+		var hovered: Control = get_viewport().gui_get_hovered_control()
+		if hovered is RadioButton and hovered != self and hovered.action_id.begins_with("relayChoice:"):
+			active = false
 	if not camp_symbol.is_empty():
 		_draw_camp_action(active)
 		return
+	if action_id.begins_with("relayChoice:"):
+		var box := Rect2(Vector2.ZERO, size)
+		if active:
+			draw_rect(box, RadioPaint.AMBER, false, 3)
+		var strip := Rect2(12, size.y - 53, size.x - 24, 40)
+		RadioPaint.surface(self, strip, false, false, active,
+			RadioPaint.HOVER if is_pressed() else RadioPaint.AMBER if active else RadioPaint.TILE)
+		fonts.fit(self, caption, strip.get_center(), 15, strip.size.x - 16,
+			RadioPaint.INK if active else RadioPaint.WHITE, "center", 900)
+		return
 	if hit_only:
-		if active and has_focus():
-			RadioPaint.focus_ink(self, Rect2(Vector2.ZERO, size), Color("6f492e"))
+		if active:
+			RadioPaint.focus_ink(self, Rect2(Vector2.ZERO, size), RadioPaint.AMBER)
 		return
 	if radio_toggle:
 		_draw_toggle(active)
 		return
 	var offset: float = 2 if is_pressed() else -2 if active and menu_choice else -1 if active else 0
 	var rect := Rect2(Vector2(0, offset), size)
-	var knob: bool = size.x <= 56 and size.y <= 56 and size.x / size.y > 0.65 and size.x / size.y < 1.5
-	if knob:
-		var radius: float = minf(size.x, size.y) * 0.42
-		draw_circle(Vector2(size.x / 2, offset + size.y / 2 + 2), radius, Color("131710"))
-		draw_circle(Vector2(size.x / 2, offset + size.y / 2), radius,
-			Color("716044") if active else Color("423f30"))
-		draw_arc(Vector2(size.x / 2, offset + size.y / 2), radius, 0, TAU, 32, Color("988362"), 1)
-	else:
-		var fill: Color = Color("393a2d") if active or item_mode and equipped else Color("23271f") if menu_choice or slot_mode else Color("2b2b22")
-		if primary:
-			fill = RadioPaint.PAPER_LIGHT if active else RadioPaint.PAPER
-		if disabled:
-			fill = Color("3d3d33")
-		RadioPaint.surface(self, rect, primary and not disabled, active or menu_choice and not disabled, active, fill)
-	var color: Color = Color("c6bba0") if disabled else RadioPaint.INK if primary else RadioPaint.WHITE
+	var fill: Color = Color("39495e") if active or item_mode and equipped else RadioPaint.TILE
+	if primary:
+		fill = RadioPaint.HOVER if active else RadioPaint.AMBER
+	if disabled:
+		fill = RadioPaint.WELL
+	RadioPaint.surface(self, rect, primary and not disabled, active and not is_pressed(), active, fill)
+	var color: Color = Color("94a0b2") if disabled else RadioPaint.INK if primary else RadioPaint.WHITE
 	if slot_mode:
 		draw_rect(Rect2(4, offset + 4, 3 if slot_compact else 4, size.y - 8), slot_accent)
 		fonts.fit(self, caption, Vector2(11, offset + (10 if slot_compact else 14)),
@@ -90,7 +105,7 @@ func _draw() -> void:
 			if not action_id.is_empty() and size.y >= 58:
 				fonts.text(self, "卸", Vector2(size.x - 9, offset + 12), 10, RadioPaint.MUTED, "right", 900, "mono")
 		else:
-			fonts.text(self, "空", Vector2(size.x / 2, offset + size.y / 2 + 4), 9 if slot_compact else 12, Color("746e5f"), "center", 800)
+			fonts.text(self, "空", Vector2(size.x / 2, offset + size.y / 2 + 4), 9 if slot_compact else 12, RadioPaint.MUTED, "center", 800)
 	elif item_mode:
 		var compact: bool = size.x < 140
 		if item_number > 0:
@@ -134,9 +149,6 @@ func _draw() -> void:
 	else:
 		fonts.fit(self, caption, Vector2(size.x / 2, offset + size.y / 2 + 1), caption_size,
 			size.x * 0.82, color, "center", 900)
-		if size.x > 140 and size.y >= 40:
-			RadioPaint.radio_mark(self, Vector2(12, offset + size.y / 2 - 9),
-				Color("705639") if primary else RadioPaint.GOLD, 0.7)
 	if not disabled and has_focus():
 		RadioPaint.focus_ink(self, Rect2(Vector2(-3, offset - 3), size + Vector2(6, 7)))
 
@@ -147,19 +159,21 @@ func _on_pressed() -> void:
 
 func _draw_camp_action(active: bool) -> void:
 	var rect := Rect2(Vector2.ZERO, size)
-	var plate: Color = Color("ddbd82") if primary else Color("252a22")
-	if is_pressed():
-		plate = Color("c9a368") if primary else Color("1a2119")
-	elif active:
-		plate = Color("fae1a7") if primary else Color("393b2e")
-	RadioPaint.surface(self, rect, primary, primary, false, plate)
-	var ink: Color = Color("392d1d") if primary else RadioPaint.PAPER_LIGHT
-	var accent: Color = Color("765333") if primary else RadioPaint.COPPER
+	var home: bool = action_id in ["start", "shop", "settings", "credits"] and get_parent() is MenuView
+	if primary or active or not home:
+		var plate: Color = RadioPaint.AMBER if primary else RadioPaint.TILE
+		if active:
+			plate = RadioPaint.HOVER if primary else Color("38475b")
+		if is_pressed():
+			plate = plate.darkened(0.15)
+		RadioPaint.surface(self, rect, primary, primary and not is_pressed(), active, plate)
+	var ink: Color = RadioPaint.INK if primary else RadioPaint.WHITE
+	var accent: Color = Color("553021") if primary else RadioPaint.AMBER
 	var narrow: bool = size.y < 41
 	var icon_x: float = 21 if narrow else 27
 	var center := Vector2(icon_x, size.y / 2)
 	var icon_rect := Rect2(center - Vector2(13, 13), Vector2(26, 26))
-	draw_rect(icon_rect, Color(0, 0, 0, 0.10) if primary else Color("191e18"))
+	draw_rect(icon_rect, Color(0, 0, 0, 0.10) if primary else Color.TRANSPARENT)
 	match camp_symbol:
 		"start":
 			draw_colored_polygon(PackedVector2Array([center + Vector2(-4, -7),
@@ -189,12 +203,14 @@ func _draw_camp_action(active: bool) -> void:
 			draw_polyline(PackedVector2Array([center + Vector2(4, -3), center + Vector2(7, 0),
 				center + Vector2(4, 3)]), accent, 1.5)
 	var x: float = icon_x + 23
-	var two_lines: bool = primary and size.y >= 55
+	var two_lines: bool = primary and size.y >= 55 and not detail.is_empty()
 	fonts.fit(self, caption, Vector2(x, size.y * (0.37 if two_lines else 0.5)),
 		24 if primary else 15 if narrow else 18, size.x - x - 32, ink, "left", 900, 12)
 	if two_lines:
 		fonts.fit(self, detail, Vector2(x, size.y * 0.73),
 			12, size.x - x - 32, accent, "left", 800, 10)
+	if home and not active and not primary:
+		return
 	var arrow := Vector2(size.x - 23, size.y / 2)
 	draw_polyline(PackedVector2Array([arrow + Vector2(-3, -5), arrow + Vector2(2, 0),
 		arrow + Vector2(-3, 5)]), accent, 2)
@@ -206,12 +222,12 @@ func _draw_toggle(active: bool) -> void:
 	var on: bool = caption == "开"
 	var center_y: float = size.y / 2
 	var track_width: float = minf(47, size.x * 0.48)
-	var track: Color = Color("466c58") if on else Color("2b342c")
+	var track: Color = Color("387f79") if on else RadioPaint.WELL
 	draw_rect(Rect2(6, center_y - 7, track_width, 14), track)
 	draw_rect(Rect2(6, center_y - 7, track_width, 14), Color("82917b") if active else Color("5d6653"), false, 1)
 	var knob_x: float = 6 + track_width - 8 if on else 14
 	var radius: float = minf(9, size.y / 2 - 1)
-	draw_circle(Vector2(knob_x, center_y), radius, Color("b5d1ad") if on else Color("7b7a65"))
+	draw_circle(Vector2(knob_x, center_y), radius, RadioPaint.MINT if on else Color("7b7a65"))
 	draw_rect(Rect2(knob_x - 1, center_y - 4, 2, 5), Color("e4e7cd") if on else Color("a9a487"))
 	fonts.text(self, caption, Vector2(size.x - 7, center_y), minf(15, size.y * 0.36),
 		RadioPaint.PAPER if on else RadioPaint.MUTED, "right", 700)

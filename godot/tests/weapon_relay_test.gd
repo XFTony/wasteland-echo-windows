@@ -303,6 +303,13 @@ func _test_view() -> void:
 	session.save_data.tutorialSkipped = true
 	session.action("start")
 	await _capture("deployment")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		for page: String in ["shop", "credits", "inventory", "workshop", "start"]:
+			session.action(page)
+			await _capture("desk-" + page)
+		for i: int in range(3):
+			session.action("mapNext")
+			await _capture("desk-" + session.selected("Map"))
 	session.action("relayArchive")
 	await _capture("archive")
 	session.action("back")
@@ -325,6 +332,13 @@ func _test_view() -> void:
 	model.save.settings.uiScale = 1.2
 	battle.refresh()
 	await _capture("large-text-540")
+	for i: int in range(3):
+		var target: Rect2 = RelayView.card(battle.size, i)
+		var matched: bool = false
+		for node: Control in battle._buttons:
+			if node is RadioButton and node.action_id == "relayChoice:" + model.relay.options[i]:
+				matched = Rect2(node.position, node.size).is_equal_approx(target)
+		_check(matched, "whole relay card selectable %d" % i)
 	model.save.settings.uiScale = 1.0
 	battle.refresh()
 	await _click("relayRoll")
