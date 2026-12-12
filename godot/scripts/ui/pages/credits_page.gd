@@ -18,10 +18,10 @@ static func paint(view: MenuView) -> void:
 	var position: Vector2 = (view.size - dimensions) / 2
 	var header: float = 52 if compact else 80
 	view.draw_rect(Rect2(position, Vector2(minf(dimensions.x * 0.6, 430 if compact else 650),
-		header)), Color(RadioPaint.WELL, 0.95))
+		header)), Color(0.055, 0.051, 0.039, 0.91))
 	RadioPaint.radio_mark(view, position + Vector2(18 if compact else 28, 12 if compact else 18),
 		RadioPaint.GOLD, 0.7 if compact else 0.95)
-	view.fonts.title(view, "行动档案与许可", position + Vector2(58 if compact else 82,
+	view.fonts.title(view, "制作与许可", position + Vector2(58 if compact else 82,
 		header / 2 + 2), 25 if compact else 38)
 	var save: Dictionary = view.session.save_data
 	var rules: Array[Dictionary] = []
@@ -52,7 +52,7 @@ static func paint(view: MenuView) -> void:
 	var body := Rect2(position + Vector2(12 if compact else 22, header),
 		Vector2(minf(dimensions.x - (24 if compact else 44), dimensions.x * 0.94 if compact else 860),
 		dimensions.y - header - (52 if compact else 70)))
-	view.draw_rect(body, Color(RadioPaint.WELL, 0.95))
+	view.draw_rect(body, Color(0.063, 0.055, 0.043, 0.9))
 	view.fonts.text(view, "荒原档案 / WASTELAND RECORD", body.position
 		+ Vector2(16, 20 if compact else 27), 13 if compact else 16, RadioPaint.GOLD, "left", 900)
 	for index: int in range(lines.size()):

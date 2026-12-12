@@ -54,7 +54,7 @@ Windows · 精细像素 · 俯视角生存射击
 
 **战地改造 · 实体卡面与独立改件插图**
 
-![升级四选一界面，展示流派色标、居中插图与卡内悬停标记](docs/screenshots/current/upgrade-cards.png)
+![升级四选一界面，展示不同材质卡框、居中插图与卡内悬停标记](docs/screenshots/current/upgrade-cards.png)
 
 **战地补给 · 两条可选路线**
 
@@ -80,7 +80,7 @@ cd wasteland-echo-windows
 <details>
 <summary>本机已有的 Windows 内部试玩包</summary>
 
-电台界面试玩包位于 `output/radio-ui/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动电台界面试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
+电台界面试玩包位于 `output/radio-paper/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动电台界面试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
 
 Windows 安装器、便携包及校验值待发布验收后统一放入 [Releases](https://github.com/XFTony/wasteland-echo-windows/releases)。源码 ZIP 不是可直接运行的游戏安装包。
 

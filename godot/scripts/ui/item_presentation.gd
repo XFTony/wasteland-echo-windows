@@ -12,7 +12,7 @@ static func accent(kind: String, item: Dictionary, catalog: GameCatalog) -> Colo
 		return Color(catalog.metadata.icons.rangeBands.get(item.rangeBand, {}).get("color", "#d2a64f"))
 	if kind == "skin":
 		return Color(item.get("accent", "#b55238")).lightened(0.43)
-	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else RadioPaint.MINT
+	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else Color("b8c790")
 
 
 static func weapon_summary(weapon: Dictionary) -> Array[String]:
