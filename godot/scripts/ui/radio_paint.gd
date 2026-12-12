@@ -154,3 +154,28 @@ static func horizon(canvas: CanvasItem, rect: Rect2, station: String) -> void:
 		var shade: float = smoothstep(0.08, 0.32, minf(i, 47 - i) / 48.0)
 		canvas.draw_rect(Rect2(rect.position.x + i * w, rect.position.y, w + 0.1, rect.size.y),
 			Color(INK, shade * 0.78))
+
+
+## Short grain, dark underside and paired brass tacks on the shop shelves.
+static func timber(canvas: CanvasItem, rect: Rect2) -> void:
+	canvas.draw_rect(rect, Color("351f14"))
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y - 3)), Color("724126"))
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, 2)), Color("b77842"))
+	for i: int in range(1, floori(rect.size.x / 12)):
+		var point: Vector2 = rect.position + Vector2(i * 12, 3 + i * 7 % 5)
+		canvas.draw_rect(Rect2(point, Vector2(4 + i % 7, 1)), Color("4f2b1b"))
+	for x: float in [rect.position.x + 7, rect.end.x - 7]:
+		var pin := Vector2(x, rect.position.y + 5)
+		canvas.draw_circle(pin, 3, Color("311e15"))
+		canvas.draw_circle(pin - Vector2.ONE, 2, COPPER)
+
+
+static func pocket(canvas: CanvasItem, rect: Rect2, worn: bool) -> void:
+	var thread := Color("a58b5d") if worn else Color("75694e")
+	canvas.draw_rect(rect, Color("191812"))
+	var face: Rect2 = rect.grow(-3)
+	canvas.draw_rect(face, Color("474832") if worn else Color("333626"))
+	canvas.draw_rect(Rect2(face.position, Vector2(face.size.x, 4)), Color("201f17"))
+	for x: float in [face.position.x + 3, face.end.x - 4]:
+		canvas.draw_dashed_line(Vector2(x, face.position.y + 4), Vector2(x, face.end.y - 3), thread, 1, 3)
+	canvas.draw_dashed_line(Vector2(face.position.x + 3, face.end.y - 3), face.end - Vector2(4, 3), thread, 1, 3)

@@ -1,6 +1,6 @@
 # Godot 窗口截图
 
-原图直接复制。before 文件来自 0767b59。其余为新版界面。测试通过固定场景触发战斗、商店和掉落，不能据此推断掉落概率或真人表现。
+原图直接复制。before-home 和 before-draft 来自 0767b59，before-shop 来自 2ab2b5e。其余为新版界面。测试通过固定场景触发战斗、商店和掉落，不能据此推断掉落概率或真人表现。
 
 | 文件 | 本地原图 |
 |---|---|
@@ -13,3 +13,9 @@
 | market.png | output/builds-market/screenshots/stock-960x540.png |
 | before-home.png | output/radio-ui/before/front-home-720.png |
 | before-draft.png | output/radio-ui/before/draft-720.png |
+| before-shop.png | output/camp-kit/before/desk-shop.png |
+| shelves.png | output/weapon-relay/screenshots/desk-shop.png |
+| fitting.png | output/front-end-ui/screenshots/front-armor-540.png |
+| pockets.png | output/front-end-ui/screenshots/front-bag-540.png |
+| stamps.png | output/weapon-relay/screenshots/archive-stamps.png |
+| readout.png | output/builds-market/screenshots/readout-540.png |

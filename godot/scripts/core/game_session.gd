@@ -33,6 +33,7 @@ var contract: String = "standard"
 var settings_section: int = 0
 var shop_category: String = "weapon"
 var shop_page: int = 0
+var shop_item: String = ""
 var inventory_page: int = 0
 var workshop_page: int = 0
 var message: String = ""
@@ -104,9 +105,21 @@ func action(command: String) -> void:
 					categories.append(item.category)
 			shop_category = _cycle(categories, shop_category, direction)
 			shop_page = 0
+			shop_item = ""
+			message = ""
 		elif SELECTIONS.has(kind):
 			_select(kind, _cycle(available(kind), selected(kind), direction))
+	elif type == "inspectStock":
+		shop_item = value
+		message = ""
+	elif type == "stockTab" and value in ["weapon", "outfit", "equipment"]:
+		shop_category = value
+		shop_page = 0
+		shop_item = ""
+		message = ""
 	elif type == "shopPage":
+		shop_item = ""
+		message = ""
 		shop_page = maxi(0, int(value))
 	elif type == "inventoryPage":
 		inventory_page = maxi(0, int(value))
@@ -123,6 +136,8 @@ func action(command: String) -> void:
 		_buy(value)
 	elif type == "equip":
 		_equip(value)
+		if page == Page.SHOP and value in save_data.ownedEquipment:
+			message = "已穿戴 " + str(catalog.parameters("equipment", value).name)
 	elif type == "unequip" and value in LoadoutRules.SLOTS:
 		save_data.equippedEquipment[value] = null
 		store.persist()
@@ -166,6 +181,8 @@ func bind_code(code: String) -> void:
 func _select(kind: String, id: String) -> void:
 	if not SELECTIONS.has(kind) or id not in available(kind):
 		return
+	if page == Page.SHOP:
+		message = "已换装 " + str(catalog.parameters(SELECTIONS[kind][0], id).name)
 	save_data["selected" + kind] = id
 	store.persist()
 
@@ -187,8 +204,10 @@ func _buy(id: String) -> void:
 	message = messages.get(result.status, "购买失败")
 	if result.ok:
 		if item.grantType == "equipment":
+			message = "已购入并穿戴 " + str(item.name)
 			_equip(item.grantId)
-		store.persist()
+		else:
+			store.persist()
 
 
 func _equip(id: String) -> void:

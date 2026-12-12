@@ -23,7 +23,9 @@
 
 参考[元气骑士大厅](https://www.ghzs.com/yqqs/1131)里的场景线索、[土豆兄弟商店](https://www.metabrotato.com/blog/brotato-farmer-build-the-ultimate-guide)的横向比较、[深岩银河：幸存者](https://steamcommunity.com/sharedfiles/filedetails/?id=3160856545)的升级信息和[哈迪斯 II](https://www.noobfeed.com/reviews/hades-ii-review-pc)对收益与代价的并列呈现。保留自己的材质、构图与角色。截图比较无法证明留存效果。
 
-## 复测
+## 纸签版本 2ab2b5e 的复测
+
+后续商栈、行装和图鉴设计见[营地整备](camp-kit.md)。
 
 小窗部分商品说明仍有省略。
 

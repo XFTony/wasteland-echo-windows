@@ -118,6 +118,9 @@ func _refresh() -> void:
 			WorkshopPage.build(self)
 		GameSession.Page.RELAY_ARCHIVE:
 			add_action_button("back", "返回部署", Rect2(size.x - 192, 31, 152, 38))
+	if session.page == GameSession.Page.SHOP and not page_data.chosen.is_empty():
+		if previous_focus.get_slice(":", 0) in ["buy", "equip", "selectWeapon", "selectSkin", "shopPage"]:
+			previous_focus = "inspectStock:" + str(page_data.chosen.id)
 	for button: RadioButton in _buttons:
 		if visible and not button.disabled and not previous_focus.is_empty() and button.action_id == previous_focus:
 			button.grab_focus()
@@ -164,13 +167,13 @@ func draw_item_icon(kind: String, id: String, center: Vector2, icon_size: float)
 	draw_texture_rect(texture, Rect2(center - dimensions / 2, dimensions), false)
 
 
-func add_portrait(rect: Rect2) -> void:
+func add_portrait(rect: Rect2, in_bag: bool = false) -> void:
 	_portrait = CharacterVisual.new()
 	_portrait.hero_id = session.selected("Hero")
 	_portrait.skin_id = session.selected("Skin")
 	_portrait.weapon_id = session.selected("Weapon")
-	_portrait.position = rect.position + Vector2(rect.size.x * 0.43, rect.size.y * 0.87)
-	_portrait.pixel_scale = maxf(1, floorf(minf(rect.size.x / 55, rect.size.y / 50)))
+	_portrait.position = rect.position + Vector2(rect.size.x * (0.38 if in_bag else 0.43), rect.size.y * 0.87)
+	_portrait.pixel_scale = maxf(1, floorf(minf(rect.size.x / (69 if in_bag else 55), rect.size.y / 50)))
 	_portrait.configure(session.catalog, assets)
 	_portrait.update_aim(-0.16)
 	add_child(_portrait)

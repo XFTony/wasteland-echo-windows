@@ -317,6 +317,15 @@ func _test_view() -> void:
 	root.size = Vector2i(960, 540)
 	session.action("relayArchive")
 	await _capture("archive-540")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		var original: Variant = session.save_data.get("relayStamps")
+		session.save_data.relayStamps = ["pp", "ep", "mm"]
+		session.changed.emit()
+		await _capture("archive-stamps")
+		if original == null:
+			session.save_data.erase("relayStamps")
+		else:
+			session.save_data.relayStamps = original
 	session.action("back")
 	root.size = Vector2i(1280, 720)
 	_game.call("_start_run", {"seed": 728, "tutorial": false})

@@ -1,158 +1,177 @@
 class_name ShopPage
 extends RefCounted
-## Grid positions, pagination and status messages preserve the source shop contract.
+## Inspect on the shelves, spend only at the counter.
 
-const LABELS: Dictionary = {"weapon": "武器", "outfit": "服饰", "equipment": "四部位护具"}
+const LABELS: Dictionary = {"weapon": "武器", "outfit": "服饰", "equipment": "护具"}
+const TABLES: Dictionary = {"weapon": "weapons", "skin": "skins", "equipment": "equipment"}
+const PER_PAGE: int = 6
+const RUST := Color("853e26")
 
 
 static func layout(view: MenuView) -> Dictionary:
-	var compact: bool = view.size.y < 600 or view.size.x < 900
-	var margin: float = 14 if compact else 30
-	var top: float = 12 if compact else 24
-	var width: float = view.size.x - margin * 2
-	var header: float = 55 if compact else 78
-	var arrow: float = 30 if compact else 36
-	var tabs_y: float = top + header + (7 if compact else 5)
-	var items: Array[Dictionary] = []
+	var compact: bool = view.size.y < 620 or view.size.x < 1000
+	var pad: float = 12 if compact else 28
+	var top: float = 105 if compact else 146
+	var width: float = floorf((view.size.x - pad * 3) * 0.56)
+	var shelves := Rect2(pad, top, width, view.size.y - top - pad - (42 if compact else 55))
+	var ledger := Rect2(shelves.end.x + pad, top, view.size.x - width - pad * 3, view.size.y - top - pad)
+	var stock: Array[Dictionary] = []
 	for id: String in view.session.catalog.all("shopItems"):
 		var item: Dictionary = view.session.catalog.parameters("shopItems", id)
 		if item.category == view.session.shop_category:
-			items.append(item)
-	var page_count: int = maxi(1, ceili(items.size() / 6.0))
-	var page: int = mini(page_count - 1, view.session.shop_page)
-	items = items.slice(page * 6, page * 6 + 6)
-	var rows: int = maxi(1, ceili(items.size() / 2.0))
-	var gap: float = 10 if compact else 16
-	var grid_y: float = tabs_y + arrow + (9 if compact else 14)
-	var card_width: float = (width - gap) / 2
-	var card_height: float = (view.size.y - grid_y - margin - gap * (rows - 1)
-		- (40 if page_count > 1 else 0)) / rows
-	var cards: Array[Dictionary] = []
-	for index: int in range(items.size()):
-		cards.append({"item": items[index], "rect": Rect2(margin + index % 2 * (card_width + gap),
-			grid_y + floori(index / 2.0) * (card_height + gap), card_width, card_height)})
-	return {"compact": compact, "margin": margin, "top": top, "width": width,
-		"header": header, "tabsY": tabs_y, "arrow": arrow, "cards": cards,
-		"pages": page_count, "page": page}
+			stock.append(item)
+	var pages: int = maxi(1, ceili(stock.size() / float(PER_PAGE)))
+	var page: int = clampi(view.session.shop_page, 0, pages - 1)
+	var items: Array[Dictionary] = stock.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+	var chosen: Dictionary = items[0] if not items.is_empty() else {}
+	for item: Dictionary in items:
+		if item.id == view.session.shop_item:
+			chosen = item
+	return {"compact": compact, "pad": pad, "shelves": shelves, "ledger": ledger,
+		"items": items, "chosen": chosen, "page": page, "pages": pages}
+
+
+static func _price(item: Dictionary) -> String:
+	return "%d %s" % [int(item.price), "金币" if item.currency == "gold" else "铜币"]
 
 
 static func build(view: MenuView) -> void:
 	var data: Dictionary = layout(view)
 	view.page_data = data
+	var pad: float = data.pad
+	var shelf: Rect2 = data.shelves
+	var ledger: Rect2 = data.ledger
 	var compact: bool = data.compact
-	view.add_action_button("back", "返回营地", Rect2(float(data.margin) + float(data.width)
-		- (116 if compact else 142), float(data.top) + 4, 108 if compact else 134, 36 if compact else 44))
-	view.add_action_button("shopCategoryPrev", "‹", Rect2(data.margin, data.tabsY, data.arrow, data.arrow))
-	view.add_action_button("shopCategoryNext", "›", Rect2(float(data.margin) + (205 if compact else 270),
-		data.tabsY, data.arrow, data.arrow))
-	for card: Dictionary in data.cards:
-		var item: Dictionary = card.item
-		var rect: Rect2 = card.rect
-		var tiny: bool = rect.size.y < 116
+	view.add_action_button("back", "返回营地", Rect2(ledger.end.x - 121, pad, 121, 38))
+	var stride: float = minf(140, shelf.size.x / 3)
+	var i: int = 0
+	for category: String in LABELS:
+		view.add_action_button("stockTab:" + category, LABELS[category],
+			Rect2(pad + i * stride, shelf.position.y - 44, stride - 8, 35),
+			view.session.shop_category == category)
+		i += 1
+	var w: float = (shelf.size.x - 22) / 3
+	var h: float = (shelf.size.y - 12) / 2
+	for index: int in range(data.items.size()):
+		var item: Dictionary = data.items[index]
 		var state: Dictionary = EconomyRules.shop_state(view.session.save_data, item, 3)
-		var action: String = "buy:" + item.id
-		if state.owned:
-			if item.grantType == "equipment":
-				action = "equip:" + item.grantId
-			else:
-				action = "inventory"
-		if state.owned and item.grantType == "equipment":
-			var equipment: Dictionary = view.session.catalog.parameters("equipment", item.grantId)
-			if view.session.save_data.equippedEquipment.get(equipment.slot) == equipment.id:
-				continue
-		var caption: String = "装备" if state.owned and item.grantType == "equipment" else (
-			"整备" if state.owned else "档案未达成" if state.ruleLocked else "未解锁"
-			if state.status == "locked" else "余额不足" if state.status == "insufficient" else "购买"
-		)
-		var width: float = 82 if tiny else 108
-		var height: float = 29 if tiny else 36
-		view.add_action_button(action, caption, Rect2(rect.end - Vector2(width + 13,
-			height + (8 if tiny else 13)), Vector2(width, height)), state.owned or state.status == "available")
-	if int(data.pages) > 1:
-		view.add_action_button("shopPage:%d" % posmod(int(data.page) - 1, int(data.pages)),
-			"‹ 上一页", Rect2(data.margin, view.size.y - float(data.margin) - 33, 116, 32))
-		view.add_action_button("shopPage:%d" % posmod(int(data.page) + 1, int(data.pages)),
-			"下一页 ›", Rect2(float(data.margin) + float(data.width) - 116,
-			view.size.y - float(data.margin) - 33, 116, 32))
+		var rect := Rect2(shelf.position + Vector2(11 + index % 3 * w, 11 + floori(index / 3.0) * h),
+			Vector2(w, h - 12))
+		var detail: String = "已拥有" if state.owned else _price(item)
+		if state.status in ["locked", "ruleLocked"]:
+			detail = "锁定 · " + detail
+		var card: RadioButton = view.add_action_button("inspectStock:" + item.id, item.name, rect, false, false, detail)
+		card.equipped = item.id == data.chosen.id
+		card.item_image = view.assets.item_texture(item.grantType, item.grantId)
+	if data.pages > 1:
+		for step: int in [-1, 1]:
+			var x: float = pad if step < 0 else shelf.end.x - 114
+			view.add_action_button("shopPage:%d" % posmod(data.page + step, data.pages),
+				"‹ 上一页" if step < 0 else "下一页 ›", Rect2(x, view.size.y - pad - 34, 114, 34))
+	if data.chosen.is_empty():
+		return
+	var chosen: Dictionary = data.chosen
+	var kind: String = chosen.grantType
+	var status: Dictionary = EconomyRules.shop_state(view.session.save_data, chosen, 3)
+	var definition: Dictionary = view.session.catalog.parameters(TABLES[kind], chosen.grantId)
+	var current: Dictionary = ItemPresentation.wearing(view.session, kind, definition)
+	data["current"] = current
+	data["definition"] = definition
+	data["status"] = status
+	var action: String = "buy:" + str(chosen.id)
+	var label: String = "购入并穿戴" if kind == "equipment" else "购入"
+	if status.owned:
+		action = str({"equipment": "equip:", "weapon": "selectWeapon:", "skin": "selectSkin:"}[kind]) + str(chosen.grantId)
+		label = "正在使用" if current.get("id") == chosen.grantId else "换上这件"
+	elif status.status != "available":
+		label = "余额不足" if status.status == "insufficient" else "尚未解锁"
+	else:
+		label += "  ·  " + _price(chosen)
+	var enabled: bool = status.status == "available" or (status.owned and current.get("id") != chosen.grantId)
+	var button: RadioButton = view.add_action_button(action, label, Rect2(ledger.position.x + 24, ledger.end.y - (58 if compact else 73),
+		ledger.size.x - 48, 39 if compact else 50), false)
+	button.disabled = not enabled
 
 
 static func paint(view: MenuView) -> void:
 	var data: Dictionary = view.page_data
-	if not data.has("cards"):
+	if not data.has("shelves"):
 		return
+	var shelf: Rect2 = data.shelves
+	var ledger: Rect2 = data.ledger
+	var pad: float = data.pad
 	var compact: bool = data.compact
-	var x: float = float(data.margin)
-	var y: float = float(data.top)
-	var width: float = float(data.width)
-	view.draw_rect(Rect2(x, y, minf(width * 0.62, 620), data.header), Color(0.094, 0.106, 0.078, 0.94))
-	RadioPaint.radio_mark(view, Vector2(x + 14, y + 12), Color("b87343"), 0.8 if compact else 1.0)
-	view.fonts.title(view, "拾荒者商栈", Vector2(x + 55, y + (24 if compact else 31)), 28 if compact else 38)
-	if not compact:
-		view.fonts.text(view, "购买后在行装与背包中装备", Vector2(x + 57, y + 62),
-			12, RadioPaint.MUTED, "left", 500)
-	view.fonts.fit(view, "铜币 %d   金币 %d" % [view.session.save_data.currencies.copper,
-		view.session.save_data.currencies.gold], Vector2(x + width if compact else x + width - 300,
-		y + (57 if compact else 64)), 12, 230 if compact else 270, RadioPaint.GOLD,
-		"right" if compact else "left", 800, 10, "mono")
-	view.fonts.text(view, LABELS[view.session.shop_category], Vector2(x + float(data.arrow) + 18,
-		float(data.tabsY) + float(data.arrow) / 2), 16 if compact else 20, RadioPaint.PAPER, "left", 800)
-	if not view.session.message.is_empty():
-		view.fonts.fit(view, view.session.message, Vector2(x + width,
-			float(data.tabsY) + float(data.arrow) / 2), 12, width * 0.48, RadioPaint.GOLD, "right", 700, 10)
-	for card: Dictionary in data.cards:
-		_paint_card(view, card.item, card.rect, compact)
-	if int(data.pages) > 1:
-		view.fonts.text(view, "%d/%d" % [int(data.page) + 1, data.pages],
-			Vector2(x + width / 2, view.size.y - float(data.margin) - 17), 13,
-			RadioPaint.PAPER, "center", 800)
+	var fonts: UiFonts = view.fonts
+	var wallet: Dictionary = view.session.save_data.currencies
+	var title_y: float = pad + 19
+	view.draw_rect(Rect2(0, 0, view.size.x, title_y + 27), Color("14110cd9"))
+	RadioPaint.radio_mark(view, Vector2(pad, title_y - 13), RadioPaint.GOLD, 1.1)
+	fonts.title(view, "拾荒者商栈", Vector2(pad + 36, title_y), 27 if compact else 36)
+	fonts.fit(view, "铜币  %d    金币  %d" % [wallet.copper, wallet.gold],
+		Vector2(ledger.end.x - 145, title_y), 16, view.size.x - 2 * pad - 388, RadioPaint.GOLD, "right", 900)
+	var hint: String = view.session.message if not view.session.message.is_empty() else "选中货签查看详情，确认购入才扣款"
+	fonts.fit(view, hint, Vector2(ledger.end.x, ledger.position.y - 25), 14, ledger.size.x,
+		RadioPaint.PAPER_LIGHT, "right", 800)
+	view.draw_rect(shelf, Color("1d1611ee"))
+	for i: int in range(4):
+		var x: float = shelf.position.x + 6 + i * (shelf.size.x - 12) / 3
+		view.draw_rect(Rect2(x - 4, shelf.position.y, 8, shelf.size.y), Color("442718"))
+		view.draw_rect(Rect2(x - 4, shelf.position.y, 2, shelf.size.y), Color("70442b"))
+	for i: int in range(3):
+		var y: float = shelf.position.y + i * (shelf.size.y - 12) / 2
+		RadioPaint.timber(view, Rect2(shelf.position.x, y, shelf.size.x, 12))
+	if data.pages > 1:
+		RadioPaint.surface(view, Rect2(shelf.get_center().x - 47, view.size.y - pad - 32, 94, 30))
+		fonts.text(view, "%d / %d" % [data.page + 1, data.pages], Vector2(shelf.get_center().x, view.size.y - pad - 17),
+			14, RadioPaint.PAPER_LIGHT, "center", 900, "mono")
+	if not data.chosen.is_empty():
+		_receipt(view, ledger, data)
 
 
-static func _paint_card(view: MenuView, item: Dictionary, rect: Rect2, compact: bool) -> void:
-	compact = rect.size.y < 145
-	var tiny: bool = rect.size.y < 116
-	var state: Dictionary = EconomyRules.shop_state(view.session.save_data, item, 3)
-	RadioPaint.surface(view, rect, false, false, false, Color("272921"))
-	var icon: float = 38 if tiny else 65 if compact else 80
-	var icon_center: Vector2 = rect.position + Vector2(14 + icon / 2,
-		rect.size.y / 2 if tiny else 18 + icon / 2)
-	view.draw_rect(Rect2(icon_center - Vector2.ONE * icon / 2, Vector2.ONE * icon), Color("1c211b"))
-	view.draw_rect(Rect2(icon_center + Vector2(-icon / 2 + 7, icon / 2 - 4), Vector2(icon - 14, 1)), Color("5b5c46"))
-	view.draw_item_icon(item.grantType, item.grantId, icon_center, icon * 0.88)
-	var definition: Dictionary = view.session.catalog.parameters({"weapon": "weapons", "skin": "skins", "equipment": "equipment"}[item.grantType], item.grantId)
-	var text_x: float = rect.position.x + icon + 29
-	view.fonts.fit(view, item.name, Vector2(text_x, rect.position.y + (16 if tiny else 25)),
-		13 if tiny else 17 if compact else 20, maxf(75, rect.size.x - icon - 155),
-		RadioPaint.WHITE, "left", 900, 11)
-	if not tiny:
-		var type_line: String = ItemPresentation.meta(item.grantType, definition, view.session.catalog)
-		if item.grantType == "equipment":
-			type_line = ItemPresentation.SLOT_LABELS[definition.slot] + "槽 · 永久装备"
-		elif item.grantType == "skin":
-			type_line = "永久服饰"
-		view.fonts.fit(view, type_line, Vector2(text_x, rect.position.y + 48),
-			11, rect.size.x - icon - 47, RadioPaint.COPPER, "left", 700, 10)
-		if not compact:
-			view.fonts.fit(view, item.description, Vector2(text_x, rect.position.y + 72),
-				14, rect.size.x - icon - 47, RadioPaint.MUTED, "left", 500, 12)
-		view.fonts.fit(view, ItemPresentation.stats(item.grantType, definition),
-			rect.position + Vector2(15, 79 if compact else 106), 12 if compact else 13,
-			rect.size.x - 30, RadioPaint.PAPER, "left", 600, 11)
-		view.fonts.text(view, ("金币 " if item.currency == "gold" else "铜币 ") + str(int(item.price)),
-			rect.position + Vector2(rect.size.x - 16, 25), 12 if compact else 13,
-			RadioPaint.GOLD, "right", 800, "mono")
-	elif rect.size.y >= 74:
-		view.fonts.fit(view, ItemPresentation.stats(item.grantType, definition),
-			Vector2(text_x, rect.position.y + 40), 10, rect.size.x - icon - 47,
-			RadioPaint.PAPER, "left", 600, 10)
-	var status: String = "已收入背包" if state.owned else "可整备"
-	if state.ruleLocked:
-		status = str(view.session.catalog.parameters("unlockRules", item.get("unlockRuleId", "")).get("description", "取得蓝图后开放"))
-	elif state.status == "locked":
-		status = "第 %d 章开放" % item.unlockStage
-	elif item.grantType == "equipment" and view.session.save_data.equippedEquipment.get(definition.slot) == definition.id:
-		status = "当前已装备"
-	elif state.status == "insufficient":
-		status = "还差 %d %s" % [maxi(0, int(item.price) - int(view.session.save_data.currencies[item.currency])), "金币" if item.currency == "gold" else "铜币"]
-	view.fonts.fit(view, status, Vector2(text_x if tiny else rect.position.x + 15,
-		rect.end.y - (13 if tiny else 23)), 10 if tiny else 11,
-		rect.size.x - (icon + 136 if tiny else 147), RadioPaint.MUTED, "left", 600, 10)
+static func _receipt(view: MenuView, rect: Rect2, data: Dictionary) -> void:
+	var item: Dictionary = data.chosen
+	var status: Dictionary = data.status
+	var current: Dictionary = data.current
+	var definition: Dictionary = data.definition
+	var kind: String = item.grantType
+	var fonts: UiFonts = view.fonts
+	var small: bool = data.compact
+	var p := rect.position + Vector2(25, 0)
+	var width: float = rect.size.x - 50
+	var body: float = rect.size.y - (65 if small else 82)
+	RadioPaint.surface(view, rect, true, true, false, Color("e1cda4"))
+	RadioPaint.paper_clip(view, rect.position + Vector2(rect.size.x - 64, -4), 32)
+	for i: int in range(3):
+		var hole := Vector2(rect.position.x + 9, rect.position.y + rect.size.y * (0.18 + 0.31 * i))
+		view.draw_circle(hole, 5, RadioPaint.PAPER_EDGE)
+		view.draw_circle(hole, 3, RadioPaint.INK)
+	for ratio: float in [0.24, 0.53, 0.79]:
+		var y: float = p.y + body * ratio
+		view.draw_dashed_line(Vector2(p.x, y), Vector2(p.x + width, y), RadioPaint.PAPER_EDGE, 1, 5)
+	fonts.fit(view, ItemPresentation.meta(kind, definition, view.session.catalog), p + Vector2(0, body * 0.065),
+		13, width - 38, RUST, "left", 800)
+	fonts.fit(view, item.name, p + Vector2(0, body * 0.16), 22 if small else 30, width * 0.59, RadioPaint.INK, "left", 900)
+	fonts.fit(view, _price(item), p + Vector2(width, body * 0.16), 17, width * 0.4, RUST, "right", 900)
+	fonts.fit(view, ItemPresentation.stats(kind, definition), p + Vector2(0, body * 0.33),
+		15 if small else 17, width, RadioPaint.INK, "left", 900)
+	if kind == "equipment":
+		fonts.fit(view, ItemPresentation.fitting(view.session, definition), p + Vector2(0, body * 0.435),
+			14, width, RUST, "left", 800)
+	elif kind == "weapon":
+		fonts.fit(view, item.description, p + Vector2(0, body * 0.435), 14, width, Color("58452e"), "left", 600)
+	var worn: String = "空槽" if current.is_empty() else current.name
+	fonts.fit(view, "当前  /  " + worn, p + Vector2(0, body * 0.60), 15, width, RUST, "left", 900)
+	if not current.is_empty():
+		fonts.fit(view, ItemPresentation.stats(kind, current), p + Vector2(0, body * 0.71),
+			14, width, RadioPaint.INK, "left", 700)
+	var currency: String = "金币" if item.currency == "gold" else "铜币"
+	var note: String = "购入后剩余 %d %s" % [int(status.balance - item.price), currency]
+	if status.owned:
+		note = "已收入背包，换装不扣款"
+	elif status.ruleLocked:
+		note = str(view.session.catalog.parameters("unlockRules", item.unlockRuleId).get("description", "取得蓝图后开放"))
+	elif status.status == "locked":
+		note = "第 %d 章开放" % item.unlockStage
+	elif status.status == "insufficient":
+		note = "还差 %d %s" % [int(item.price - status.balance), currency]
+	fonts.fit(view, note, p + Vector2(0, body * 0.895), 15, width, RUST, "left", 900)

@@ -2,6 +2,10 @@ class_name RelayView
 extends RefCounted
 ## Shared layout for painted panels and native focus targets.
 
+const EMBLEMS: Dictionary = {
+	"pp": "pierce", "ee": "executionCapacitor", "mm": "armor",
+	"ep": "arcNetwork", "mp": "reactivePlating", "em": "chillAmplifier",
+}
 const TINT := Color("98d8bd")
 
 
@@ -190,7 +194,7 @@ static func archive(view: MenuView) -> void:
 	var fonts: UiFonts = view.fonts
 	var save: Dictionary = view.session.save_data
 	var stamps: Array[String] = RelayRules.stamps(save)
-	RadioPaint.surface(view, frame, false, true, false, Color("1e2823"))
+	RadioPaint.surface(view, frame, false, true, false, Color("342921"))
 	fonts.title(view, "接力图鉴   %d / 6" % stamps.size(), frame.position + Vector2(25, 35), 26)
 	fonts.fit_ellipsized(view, "同一招本局发动 %d 次收录，6 次进化。集齐 1 / 3 / 6 种各多一次重抽。" % RelayRules.STAMP_AT,
 		frame.position + Vector2(25, 70), 14, frame.size.x - 48, RadioPaint.PAPER, 700)
@@ -199,19 +203,26 @@ static func archive(view: MenuView) -> void:
 	var i: int = 0
 	for key: String in RelayRules.PAIRS:
 		var data: Array = RelayRules.PAIRS[key]
-		var color := Color(data[4])
+		var found: bool = key in stamps
+		var ink := Color("873b29") if found else Color("594935")
 		var rect := Rect2(frame.position + Vector2(22 + (i % 3) * (width + 11), 95 + floori(i / 3.0) * (height + 9)), Vector2(width, height))
-		RadioPaint.surface(view, rect, false, false, false, Color("343e33") if key in stamps else Color("282a24"))
-		view.draw_rect(Rect2(rect.position + Vector2(5, 10), Vector2(3, height - 20)), color)
-		var p: Vector2 = rect.position + Vector2(17, 0)
-		fonts.text(view, data[0], p + Vector2(0, 22), 18, color, "left", 900)
-		fonts.text(view, "已收录" if key in stamps else "未收录", Vector2(rect.end.x - 14, p.y + 22), 12,
-			TINT if key in stamps else RadioPaint.MUTED, "right", 700)
-		fonts.text(view, data[1], p + Vector2(0, 49), 13, RadioPaint.GOLD, "left", 800)
+		RadioPaint.surface(view, rect, true, true, false, RadioPaint.PAPER_LIGHT if found else Color("cab898"))
+		var p: Vector2 = rect.position + Vector2(16, 0)
+		var seal := Rect2(rect.end.x - 81, p.y + 14, 66, 24)
+		if found:
+			view.draw_rect(seal, ink, false, 2)
+			view.draw_rect(seal.grow(-3), ink, false, 1)
+		else:
+			view.draw_dashed_line(seal.position + Vector2(3, 24), seal.end, ink, 1, 4)
+		fonts.fit(view, "已收录" if found else "待收录", seal.get_center(), 12, 54, ink, "center", 900)
+		UpgradeGlyph.paint_in_region(view, view.session.catalog, EMBLEMS[key], Rect2(p + Vector2(-4, 7), Vector2(48, 49)))
+		fonts.fit(view, data[0], p + Vector2(52, 23), 18, width - 156, RadioPaint.INK, "left", 900)
+		fonts.fit(view, data[1], p + Vector2(52, 47), 13, width - 156, ink, "left", 800)
 		for line: int in range(2):
-			fonts.fit_ellipsized(view, data[line + 2], p + Vector2(0, height * (0.49 + line * 0.15)), 13, width - 28, RadioPaint.PAPER, 700)
-		fonts.fit_ellipsized(view, "进化 · " + str(RelayRules.EVOLUTIONS[key]), p + Vector2(0, height - 20),
-			12, width - 28, color, 800)
+			fonts.fit(view, data[line + 2], p + Vector2(0, height * (0.49 + line * 0.15)), 13, width - 30, RadioPaint.INK, "left", 700)
+		view.draw_line(Vector2(p.x, rect.end.y - 37), rect.end - Vector2(15, 37), RadioPaint.PAPER_EDGE)
+		fonts.fit(view, "进化 · " + str(RelayRules.EVOLUTIONS[key]), p + Vector2(0, height - 21),
+			12, width - 30, ink, "left", 900)
 		i += 1
 	var y: float = frame.end.y - 83
 	fonts.text(view, "各区最佳秒数  /  90 秒达标", Vector2(frame.position.x + 24, y), 14, RadioPaint.PAPER_LIGHT, "left", 900)

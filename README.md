@@ -25,6 +25,12 @@ Windows · 精细像素 · 俯视角生存射击
 
 [界面审查、实机对照与设计依据](docs/design/field-radio-ui.md)
 
+## 营地整备
+
+进入拾荒者商栈，先选货签查看同部位装备和交易后的余额，再确认购入。已拥有的物品能直接换上。[美术基调与同类作品调研](docs/design/camp-kit.md)
+
+![货架和账单](docs/screenshots/current/shelves.png)
+
 ## 双武器接力
 
 第 8 秒选择副武器。默认按 V 换装，满能触发组合技，左 Shift 消耗 30 点能量闪避。部署页可以切换委托或返回经典生存。[接力规则、15 款作品调研和 24 局对照](docs/design/weapon-relay.md)
@@ -80,7 +86,7 @@ cd wasteland-echo-windows
 <details>
 <summary>本机已有的 Windows 内部试玩包</summary>
 
-电台界面试玩包位于 `output/radio-paper/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动电台界面试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
+电台界面试玩包位于 `output/camp-kit/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动电台界面试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
 
 Windows 安装器、便携包及校验值待发布验收后统一放入 [Releases](https://github.com/XFTony/wasteland-echo-windows/releases)。源码 ZIP 不是可直接运行的游戏安装包。
 
