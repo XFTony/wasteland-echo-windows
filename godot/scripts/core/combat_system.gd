@@ -441,17 +441,12 @@ func kill_enemy(model: RunSimulation, enemy: Dictionary, source: Dictionary) -> 
 
 func spawn_pickup(model: RunSimulation, kind: String, x: float, y: float, value: float) -> Dictionary:
 	if model.pickups.size() >= int(model.limits.pickups):
-		for offset: int in range(model.pickups.size()):
-			var index: int = (_pickup_merge_cursor + offset) % model.pickups.size()
-			var existing: Dictionary = model.pickups[index]
-			if existing.active and existing.type == kind:
-				existing.value += value
-				existing.x = x
-				existing.y = y
-				existing.age = 0
-				_pickup_merge_cursor = (index + 1) % model.pickups.size()
-				return existing
-		return {}
+		var stack: Dictionary = _make_pickup_room(model, kind, x, y)
+		if not stack.is_empty():
+			stack.value += value
+			return stack
+		if model.pickups.size() >= int(model.limits.pickups):
+			return {}
 	var pickup: Dictionary = model.pickup_pool.acquire({"id": model.entity_id,
 		"type": kind, "x": x, "y": y, "value": value, "radius": 7 if kind == "medkit" else 5})
 	model.entity_id += 1
@@ -459,33 +454,91 @@ func spawn_pickup(model: RunSimulation, kind: String, x: float, y: float, value:
 	return pickup
 
 
+func _make_pickup_room(model: RunSimulation, kind: String, x: float, y: float) -> Dictionary:
+	var player: Dictionary = model.run.player
+	var closest: Dictionary = {}
+	var best: float = INF
+	var count: int = model.pickups.size()
+	for offset: int in range(count):
+		var index: int = (_pickup_merge_cursor + offset) % count
+		var item: Dictionary = model.pickups[index]
+		if not item.active:
+			model.pickups.remove_at(index)
+			return {}
+		if item.type != kind:
+			continue
+		var distance: float = GeometryRules.distance_squared(x, y, item.x, item.y)
+		if distance < best:
+			closest = item
+			best = distance
+		# Only move a local stack that is not already being pulled to the player.
+		if (distance <= 48 * 48
+				and GeometryRules.distance_squared(player.x, player.y, item.x, item.y) >= pow(float(player.pickupRadius), 2)
+				and model.has_line_of_sight(item.x, item.y, x, y)):
+			item.x = x
+			item.y = y
+			item.age = 0
+			_pickup_merge_cursor = (index + 1) % count
+			return item
+	if not closest.is_empty():
+		return closest
+	# A new kind at capacity needs a slot. Preserve the nearer of two matching stacks.
+	var first: Dictionary = {}
+	for index: int in range(count):
+		var item: Dictionary = model.pickups[index]
+		if not first.has(item.type):
+			first[item.type] = index
+			continue
+		var other: int = first[item.type]
+		var previous: Dictionary = model.pickups[other]
+		var keep_previous: bool = (GeometryRules.distance_squared(player.x, player.y, previous.x, previous.y)
+				<= GeometryRules.distance_squared(player.x, player.y, item.x, item.y))
+		var removed: Dictionary = model.pickups.pop_at(index if keep_previous else other)
+		var kept: Dictionary = previous if keep_previous else item
+		kept.value += removed.value
+		model.pickup_pool.release(removed, true)
+		break
+	return {}
+
+
 func update_pickups(model: RunSimulation, delta: float) -> void:
 	var player: Dictionary = model.run.player
+	var reach: float = player.pickupRadius
 	for pickup: Dictionary in model.pickups:
 		if not pickup.active:
 			continue
 		pickup.age += delta
+		if pickup.type == "medkit" and float(player.hp) >= float(player.maxHp):
+			continue
 		var dx: float = float(player.x) - float(pickup.x)
 		var dy: float = float(player.y) - float(pickup.y)
 		var squared: float = dx * dx + dy * dy
-		if squared < pow(float(player.pickupRadius), 2) and model.has_line_of_sight(pickup.x, pickup.y, player.x, player.y):
-			var distance: float = sqrt(squared)
-			if distance > 0:
-				var factor: float = (150 + (float(player.pickupRadius) - distance) * 5) * delta / distance
-				pickup.x += dx * factor
-				pickup.y += dy * factor
-			if squared <= pow(float(player.radius) + float(pickup.radius) + 3, 2):
-				if pickup.type == "xp":
-					player.xp += pickup.value
-					model.check_level_up()
-				elif pickup.type == "scrap":
-					model.run.scrap += pickup.value
-				elif pickup.type == "medkit":
-					player.hp = minf(float(player.maxHp), float(player.hp) + float(pickup.value))
-				model.progress_tutorial("pickup", 1)
-				model.mechanics.on_pickup(model.run, pickup.type)
-				model.push_event("pickup", {"pickupType": pickup.type})
-				model.pickup_pool.release(pickup)
+		if squared >= reach * reach or not model.has_line_of_sight(pickup.x, pickup.y, player.x, player.y):
+			continue
+		var distance: float = sqrt(squared)
+		var travel: float = minf(distance, (150 + (reach - distance) * 5) * delta)
+		if distance > 0:
+			pickup.x += dx * travel / distance
+			pickup.y += dy * travel / distance
+		if travel >= distance or distance <= float(player.radius) + float(pickup.radius) + 3:
+			_collect(model, pickup)
+			if pickup.type == "xp":
+				model.check_level_up()
+			model.push_event("pickup", {"pickupType": pickup.type})
+
+
+func _collect(model: RunSimulation, pickup: Dictionary) -> void:
+	var player: Dictionary = model.run.player
+	match pickup.type:
+		"xp":
+			player.xp += pickup.value
+		"scrap":
+			model.run.scrap += pickup.value
+		"medkit":
+			player.hp = minf(float(player.maxHp), float(player.hp) + float(pickup.value))
+	model.progress_tutorial("pickup", 1)
+	model.mechanics.on_pickup(model.run, pickup.type)
+	model.pickup_pool.release(pickup)
 
 
 func trigger_interactive(model: RunSimulation, item: Dictionary) -> bool:

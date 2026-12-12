@@ -139,11 +139,8 @@ func choose(model: RunSimulation, id: String) -> bool:
 	var level: int = int(model.run.upgrades.get(id, 0)) + 1
 	model.run.upgrades[id] = level
 	model.run.upgradeOrder.append({"id": id, "level": level, "elapsed": model.run.elapsed})
-	_trim_order(model)
-	model.run.upgradeOptions = []
-	model.set_screen(GameSession.Screen.RUNNING)
-	model.progress_tutorial("upgrade", 1)
 	model.push_event("upgrade", {"id": id})
+	_finish_choice(model)
 	return true
 
 
@@ -153,12 +150,16 @@ func salvage(model: RunSimulation) -> bool:
 	var value: int = mini(18, 4 + floori(float(model.run.player.level) / 2) * 2)
 	model.run.scrap += value
 	model.run.upgradeOrder.append({"id": "salvage", "level": 1, "elapsed": model.run.elapsed, "value": value})
+	model.push_event("upgradeSalvage", {"value": value})
+	_finish_choice(model)
+	return true
+
+
+func _finish_choice(model: RunSimulation) -> void:
 	_trim_order(model)
 	model.run.upgradeOptions = []
 	model.set_screen(GameSession.Screen.RUNNING)
 	model.progress_tutorial("upgrade", 1)
-	model.push_event("upgradeSalvage", {"value": value})
-	return true
 
 
 func _weight(model: RunSimulation, upgrade: Dictionary) -> float:

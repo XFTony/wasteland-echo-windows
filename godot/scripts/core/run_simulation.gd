@@ -47,6 +47,8 @@ var _base_navigation_key: String = ""
 var _base_signature: String = ""
 var _navigation_cell: int = -1
 var _navigation_cooldown: float = 0.0
+var _pending_flows: Array[FlowNavigation] = []
+var _flow_target: Vector2 = Vector2.ZERO
 var _player_obstacles: Array = []
 var _query_seen: Dictionary = {}
 var _target_candidates: Array = []
@@ -162,6 +164,10 @@ func start_run(options: Dictionary = {}) -> void:
 
 func tick(delta: float) -> void:
 	if screen != GameSession.Screen.RUNNING or run.is_empty():
+		return
+	# Resolve overflow XP before advancing the clock or letting enemies act.
+	if float(run.player.xp) >= float(run.player.xpNext):
+		check_level_up()
 		return
 	var step: float = clampf(delta, 0, 0.05)
 	var player: Dictionary = run.player
@@ -342,14 +348,18 @@ func update_navigation(delta: float, force: bool = false) -> void:
 	_navigation_cooldown = maxf(0, _navigation_cooldown - delta)
 	var small: FlowNavigation = navigations.small
 	var cell: int = small.world_index(run.player.x, run.player.y)
-	if not force and (cell == _navigation_cell or _navigation_cooldown > 0):
-		return
-	var rebuilt: bool = false
-	for navigation: FlowNavigation in navigations.values():
-		rebuilt = navigation.rebuild(run.player.x, run.player.y) or rebuilt
-	if rebuilt:
+	if force or (_pending_flows.is_empty() and cell != _navigation_cell and _navigation_cooldown <= 0):
 		_navigation_cell = cell
 		_navigation_cooldown = 0.35
+		_flow_target = Vector2(run.player.x, run.player.y)
+		_pending_flows.assign([navigations.medium, small, navigations.large])
+	# Geometry changes must invalidate every size immediately. Motion tolerates two ticks of lag.
+	while not _pending_flows.is_empty():
+		var flow: FlowNavigation = _pending_flows.pop_front()
+		if flow.target_index != flow.nearest_walkable(_flow_target.x, _flow_target.y):
+			flow.rebuild(_flow_target.x, _flow_target.y)
+		if not force:
+			break
 
 
 func navigation_for_enemy(enemy: Dictionary) -> FlowNavigation:

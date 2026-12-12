@@ -14,6 +14,8 @@ func _run() -> void:
 	for map_id: String in FieldOperation.SITES:
 		_test_contract(map_id)
 	_test_pool()
+	_test_drops()
+	_test_navigation()
 	_test_mastery()
 	if "--qa-operation-visual" in OS.get_cmdline_user_args():
 		await _test_visual()
@@ -96,6 +98,63 @@ func _test_pool() -> void:
 	_check(model.enemies.size() == 1 and is_same(model.enemies[0], second), "only the live replacement remains after compaction")
 	var third: Dictionary = model.spawn_enemy("drifter", 1500, 1500)
 	_check(is_same(first, third) and int(third.id) > int(second.id), "the old storage is reusable after compaction")
+	model.release_entities()
+
+
+func _test_drops() -> void:
+	var model: RunSimulation = _new_model("echo_district")
+	var player: Dictionary = model.run.player
+	var limit: int = model.limits.pickups
+	for index: int in range(limit):
+		model.spawn_pickup("xp", float(player.x) + index, player.y, 1)
+	var kit: Dictionary = model.spawn_pickup("medkit", player.x, player.y, 22)
+	var coin: Dictionary = model.spawn_pickup("scrap", player.x, player.y, 2)
+	model.spawn_pickup("scrap", float(player.x) + 600, player.y, 3)
+	var total: float = 0
+	for pickup: Dictionary in model.pickups:
+		if pickup.type == "xp":
+			total += pickup.value
+	_check(total == limit and model.pickups.size() == limit and not kit.is_empty(),
+		"new types at full capacity preserve XP without exceeding the cap")
+	_check(not coin.is_empty() and coin.value == 5 and coin.x == player.x,
+		"an incoming distant drop cannot pull a nearby coin away")
+	model.release_entities()
+	player.pickupRadius = 440
+	kit = model.spawn_pickup("medkit", player.x, player.y, 22)
+	coin = model.spawn_pickup("scrap", float(player.x) + 40, player.y, 5)
+	model.combat.update_pickups(model, 0.05)
+	_check(kit.active and not coin.active and model.run.scrap == 5, "maximum magnet cannot overshoot or waste healing")
+	player.hp -= 10
+	model.spawn_pickup("xp", player.x, player.y, float(player.xpNext) + 26 + 34 + 1)
+	model.combat.update_pickups(model, 0.05)
+	_check(not kit.active and player.hp == player.maxHp and model.screen == GameSession.Screen.UPGRADE,
+		"damage makes the saved medkit usable")
+	model.upgrades.choose(model, model.run.upgradeOptions[0].id)
+	model.tick(0.05)
+	_check(model.screen == GameSession.Screen.UPGRADE and player.level == 3, "a stacked XP drop chains into the next draft")
+	model.upgrades.salvage(model)
+	model.tick(0.05)
+	_check(model.screen == GameSession.Screen.UPGRADE and player.level == 4, "salvaging also continues pending levels")
+	model.upgrades.salvage(model)
+	_check(model.screen == GameSession.Screen.RUNNING and player.xp == 1, "only the remainder carries over")
+	model.release_entities()
+
+
+func _test_navigation() -> void:
+	var model: RunSimulation = _new_model("echo_district")
+	var goal: Vector2 = model.field_operation.position
+	_place_player(model, goal)
+	for step: int in range(3):
+		var before: int = 0
+		for flow: FlowNavigation in model.navigations.values():
+			before += flow.rebuild_count
+		model.update_navigation(0.4 if step == 0 else 0.016)
+		var after: int = 0
+		for flow: FlowNavigation in model.navigations.values():
+			after += flow.rebuild_count
+		_check(after - before == 1, "one moving flow per tick %d" % step)
+	for flow: FlowNavigation in model.navigations.values():
+		_check(flow.target_index == flow.nearest_walkable(goal.x, goal.y), "all flows converge")
 	model.release_entities()
 
 
