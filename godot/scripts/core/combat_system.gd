@@ -111,7 +111,7 @@ func spawn_enemy(model: RunSimulation, kind: String, x: float, y: float) -> Dict
 	var run: Dictionary = model.run
 	var mode: Dictionary = model.catalog.parameters("modes", run.modeId)
 	var progress: float = minf(2.5, float(run.elapsed) / 360) if run.endless else clampf(float(run.elapsed) / float(run.duration), 0, 1)
-	var pressure: Dictionary = SurvivalRules.pressure(run.elapsed) if run.endless else {}
+	var pressure: Dictionary = model.pressure() if run.endless else {}
 	var hp_scale: float = (float(pressure.hp) if not pressure.is_empty() else 1 + progress * float(mode.hpGrowth)) * float(run.difficulty)
 	var boss_definition: Dictionary = model.bosses.definition_for_type(model, definition.id)
 	var enemy: Dictionary = model.enemy_pool.acquire({"id": model.entity_id,
@@ -196,7 +196,6 @@ func update_enemies(model: RunSimulation, delta: float) -> void:
 		resolve_enemy_world(model, enemy)
 		KnockbackRules.advance(enemy, delta, resolve_enemy_world, model)
 	_resolve_separation(model)
-	model.rebuild_enemy_grid()
 	for enemy: Dictionary in model.enemies:
 		if not enemy.active:
 			continue
@@ -429,7 +428,7 @@ func kill_enemy(model: RunSimulation, enemy: Dictionary, source: Dictionary) -> 
 	var chance: float = maxf(float(enemy.scrapChance), 0.22 if model.run.endless else float(model.layout.get("scrapChanceFloor", 0)))
 	if model.random.next() < minf(1, chance + float(model.run.player.scrapChanceBonus)):
 		var base: int = 8 if enemy.elite else 1
-		var reward: float = float(SurvivalRules.pressure(model.run.elapsed).reward) if model.run.endless else 1.0
+		var reward: float = float(model.pressure().reward) if model.run.endless else 1.0
 		var value: float = maxf(1, base * float(model.run.player.scrapMultiplier) * reward)
 		spawn_pickup(model, "scrap", float(enemy.x) + model.random.range_float(-8, 8),
 			float(enemy.y) + model.random.range_float(-8, 8), value)
@@ -671,11 +670,13 @@ func _resolve_separation(model: RunSimulation) -> void:
 				other.x += dx * overlap * other_mobility / (mobility + other_mobility)
 				other.y += dy * overlap * other_mobility / (mobility + other_mobility)
 				separated = true
+		# Movement already resolved walls. With no overlap the grid is still current.
+		if not separated:
+			return
 		for enemy: Dictionary in model.enemies:
 			if enemy.active:
 				resolve_enemy_world(model, enemy)
-		if not separated:
-			break
+	model.rebuild_enemy_grid()
 
 
 func _has_buff(enemy: Dictionary) -> bool:

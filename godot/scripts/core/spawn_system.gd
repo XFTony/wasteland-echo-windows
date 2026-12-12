@@ -125,7 +125,7 @@ func _spawn_outside_view(model: RunSimulation, kind: String, x: float, y: float,
 
 func _update_continuous(model: RunSimulation, delta: float, mode: Dictionary) -> void:
 	var run: Dictionary = model.run
-	var pressure: Dictionary = SurvivalRules.pressure(run.elapsed)
+	var pressure: Dictionary = model.pressure()
 	if int(run.spawnPhaseIndex) < 0:
 		for index: int in range(4):
 			spawn_at_edge(model, "drifter")

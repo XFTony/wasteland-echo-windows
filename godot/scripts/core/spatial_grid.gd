@@ -42,6 +42,8 @@ func query_circle(x: float, y: float, radius: float, output: Array) -> Array:
 
 func query_unique(x: float, y: float, radius: float, output: Array, seen: Dictionary) -> Array:
 	query_circle(x, y, radius, output)
+	if output.size() <= 1:
+		return output
 	seen.clear()
 	var write: int = 0
 	for entity: Dictionary in output:

@@ -47,6 +47,8 @@ var _drained: Array[Dictionary] = []
 var _base_navigation: Dictionary = {}
 var _base_navigation_key: String = ""
 var _base_signature: String = ""
+var _pressure_time: float = -1
+var _pressure: Dictionary = {}
 var _navigation_cell: int = -1
 var _navigation_cooldown: float = 0.0
 var _pending_flows: Array[FlowNavigation] = []
@@ -164,6 +166,14 @@ func start_run(options: Dictionary = {}) -> void:
 	rebuild_enemy_grid()
 
 
+## Read-only within a fixed step. Spawn, rewards and the market use the same time sample.
+func pressure() -> Dictionary:
+	if _pressure_time != float(run.elapsed) or _pressure.is_empty():
+		_pressure_time = run.elapsed
+		_pressure = SurvivalRules.pressure(_pressure_time)
+	return _pressure
+
+
 func tick(delta: float) -> void:
 	if screen != GameSession.Screen.RUNNING or run.is_empty():
 		return
@@ -175,7 +185,7 @@ func tick(delta: float) -> void:
 	var player: Dictionary = run.player
 	run.elapsed += step
 	if run.endless:
-		run.threatLevel = SurvivalRules.pressure(run.elapsed).level
+		run.threatLevel = pressure().level
 	player.noHitTime += step
 	run.maxNoHitTime = maxf(float(run.maxNoHitTime), float(player.noHitTime))
 	player.invulnerable = maxf(0, float(player.invulnerable) - step)

@@ -14,7 +14,7 @@ func refresh_price(model: RunSimulation) -> int:
 
 
 func inflation(model: RunSimulation) -> float:
-	return float(SurvivalRules.pressure(model.run.elapsed).price) if model.run.endless else 1.0
+	return float(model.pressure().price) if model.run.endless else 1.0
 
 
 func pay(model: RunSimulation, amount: int) -> void:
