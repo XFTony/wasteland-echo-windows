@@ -167,7 +167,7 @@ func _draw() -> void:
 	if model.screen == GameSession.Screen.RUNNING:
 		_draw_running_hints()
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.045, 0.79))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(RadioPaint.WELL, 0.85))
 	match model.screen:
 		GameSession.Screen.RELAY:
 			RelayView.paint(self)
@@ -295,8 +295,9 @@ func _remember_focus(command: String) -> void:
 func _draw_hud(view_width: float) -> void:
 	var run: Dictionary = model.run
 	var player: Dictionary = run.player
-	RadioPaint.surface(self, Rect2(14, 14, 270, 93), false, true, false, Color("211f1a"))
-	fonts.text(self, "LV %d" % player.level, Vector2(27, 31), 13, RadioPaint.GOLD, "left", 900)
+	RadioPaint.surface(self, Rect2(14, 14, 270, 89), false, false, false, Color(RadioPaint.WELL, 0.94))
+	draw_rect(Rect2(14, 14, 4, 89), RadioPaint.AMBER)
+	fonts.text(self, "LV %d" % player.level, Vector2(27, 31), 14, RadioPaint.GOLD, "left", 900)
 	var weapon: Dictionary = model.catalog.parameters("weapons", player.weaponId)
 	var entry: Dictionary = run.arsenal[player.weaponId]
 	var weapon_name: String = str(weapon.name) + (" %d阶" % entry.tier if int(entry.tier) > 1 else "") + (" +%d" % entry.calibration if int(entry.calibration) > 0 else "")
@@ -305,10 +306,10 @@ func _draw_hud(view_width: float) -> void:
 		weapon_name += " · %s %d%%" % [mechanic.label, roundi(float(mechanic.value) * 100)]
 	fonts.fit(self, weapon_name, Vector2(86, 31), 13, 186, RadioPaint.WHITE, "left", 900, 9)
 	draw_rect(Rect2(26, 45, 246, 13), Color("312521"))
-	draw_rect(Rect2(26, 45, 246 * clampf(float(player.hp) / float(player.maxHp), 0, 1), 13), Color("b65a3e"))
-	fonts.text(self, "%d/%d" % [maxi(0, ceili(float(player.hp))), player.maxHp], Vector2(149, 52), 10, RadioPaint.WHITE, "center", 900)
+	draw_rect(Rect2(26, 45, 246 * clampf(float(player.hp) / float(player.maxHp), 0, 1), 13), Color("bf4936"))
+	fonts.text(self, "%d/%d" % [maxi(0, ceili(float(player.hp))), player.maxHp], Vector2(149, 52), 11, RadioPaint.WHITE, "center", 900)
 	draw_rect(Rect2(26, 64, 246, 8), Color("24332e"))
-	draw_rect(Rect2(26, 64, 246 * clampf(float(player.xp) / float(player.xpNext), 0, 1), 8), Color("91c4aa"))
+	draw_rect(Rect2(26, 64, 246 * clampf(float(player.xp) / float(player.xpNext), 0, 1), 8), RadioPaint.MINT)
 	var path: String = BuildPaths.for_weapon(player.weaponId)
 	var rank: int = BuildPaths.progress(run, path)
 	var wave: int = 1 + floori(float(run.elapsed) / WorkshopRules.WAVE_SECONDS)
@@ -326,9 +327,9 @@ func _draw_hud(view_width: float) -> void:
 			draw_rect(Rect2(202 + 18 * index, 83, 14, 5), accent if index < filled else Color("524a3c"))
 	else:
 		fonts.fit(self, model.catalog.parameters("maps", run.mapId).name, Vector2(26, 86), 10, 246, RadioPaint.MUTED, "left", 800, 9)
-	RadioPaint.surface(self, Rect2(view_width / 2 - 86, 12, 172, 58), false, true)
+	RadioPaint.surface(self, Rect2(view_width / 2 - 86, 12, 172, 58), false, false, false, Color(RadioPaint.WELL, 0.93))
 	var timer: String = "∞ " + _time(run.elapsed) if run.endless else "加时 " + _time(run.overtime) if float(run.elapsed) >= float(run.duration) else _time(float(run.duration) - float(run.elapsed))
-	fonts.text(self, timer, Vector2(view_width / 2, 33), 23, RadioPaint.WHITE, "center", 900)
+	fonts.text(self, timer, Vector2(view_width / 2, 33), 25, RadioPaint.WHITE, "center", 900, "mono")
 	var objective: String = "连续生存 · 首领击败 %d" % run.bossesDefeated if run.endless else "前往撤离区" if run.extraction.active else "最终攻势" if run.get("finalWaveAnnounced", false) else str(model.catalog.parameters("modes", run.modeId).objective)
 	fonts.text(self, objective, Vector2(view_width / 2, 55), 11, RadioPaint.MUTED, "center", 900)
 	var wave_notice: Dictionary = run.get("waveNotice", {})
@@ -337,7 +338,7 @@ func _draw_hud(view_width: float) -> void:
 		if not wave_notice.names.is_empty():
 			notice += " · 解锁%d项战地改件" % wave_notice.names.size()
 		fonts.fit(self, notice, Vector2(view_width / 2, 84), 13, minf(520, view_width * 0.6), RadioPaint.GOLD, "center", 800, 11)
-	RadioPaint.surface(self, Rect2(view_width - 184, 14, 170, 73), false, true)
+	RadioPaint.surface(self, Rect2(view_width - 184, 14, 170, 73), false, false, false, Color(RadioPaint.WELL, 0.93))
 	fonts.text(self, "击败 %d" % run.kills, Vector2(view_width - 170, 31), 13, RadioPaint.WHITE, "left", 900)
 	fonts.text(self, "拾荒币 %d" % run.scrap, Vector2(view_width - 170, 52), 12, RadioPaint.GOLD, "left", 900)
 	fonts.fit(self, "尸潮 %d  /  威胁 %d" % [wave, run.threatLevel],
@@ -352,7 +353,7 @@ func _draw_hud(view_width: float) -> void:
 		var phase_label: String = str(definition.phases[mini(phase_index, definition.phases.size() - 1)].label) if not definition.is_empty() else "阶段 %d" % (phase_index + 1)
 		fonts.text(self, "%s · %s" % [definition.get("name", enemy.type), phase_label], Vector2(view_width / 2, 89), 12, RadioPaint.PAPER_LIGHT, "center", 900)
 		draw_rect(Rect2(view_width / 2 - width / 2 + 12, 100, width - 24, 8), Color("321b18"))
-		draw_rect(Rect2(view_width / 2 - width / 2 + 12, 100, (width - 24) * clampf(float(enemy.hp) / float(enemy.maxHp), 0, 1), 8), Color("b65a3e"))
+		draw_rect(Rect2(view_width / 2 - width / 2 + 12, 100, (width - 24) * clampf(float(enemy.hp) / float(enemy.maxHp), 0, 1), 8), Color("bf4936"))
 		break
 
 
@@ -363,7 +364,7 @@ func _draw_running_hints() -> void:
 	RelayView.hud(self)
 	if settings.showControlHints:
 		var hint_width: float = minf(530 if _using_gamepad else 570, size.x - 28)
-		RadioPaint.surface(self, Rect2(14, size.y - 35, hint_width, 23))
+		draw_rect(Rect2(14, size.y - 35, hint_width, 23), Color(RadioPaint.WELL, 0.83))
 		var aim: String = "自动锁敌" if settings.autoAim else "RS 瞄准" if _using_gamepad else "鼠标瞄准"
 		var fire: String = "自动射击" if settings.autoFire else "RT / RB 射击" if _using_gamepad else "左键 / 空格射击"
 		fonts.fit(self, ("手柄  LS 移动" if _using_gamepad else "键鼠  WASD 移动") + "  ·  " + aim + "  ·  " + fire + ("  ·  Menu 暂停" if _using_gamepad else "  ·  Esc 暂停"),
@@ -374,7 +375,9 @@ func _draw_running_hints() -> void:
 			primary = item
 			break
 	if not primary.is_empty() or _market_action.visible:
-		RadioPaint.surface(self, Rect2(size.x - 314, size.y - 118, 300, 66), true, true)
+		var interact: bool = _market_action.visible
+		RadioPaint.surface(self, Rect2(size.x - 314, size.y - 118, 300, 66), false, interact,
+			interact, RadioPaint.AMBER if interact else Color(RadioPaint.WELL, 0.92))
 		var key: String = "A" if _using_gamepad else SettingsPage.key_label(str(model.save.keyBindings.get("interact", "Enter")))
 		var label: String = "塔台支援"
 		if not primary.is_empty():
@@ -392,10 +395,10 @@ func _draw_running_hints() -> void:
 				label = key + " · 进入交易站"
 			RunSimulation.Interaction.RECOVER:
 				label = key + " · 回收附近塔台"
-		fonts.fit(self, label, Vector2(size.x - 279, size.y - 100), 14, 256, RadioPaint.INK, "left", 900, 11)
+		fonts.fit(self, label, Vector2(size.x - 302, size.y - 100), 14, 274, RadioPaint.INK if interact else RadioPaint.WHITE, "left", 900, 11)
 		var deploy_key: String = "Y" if _using_gamepad else SettingsPage.key_label(str(model.save.keyBindings.get("deployTurret", "KeyT")))
 		var capacity: int = model.catalog.metadata.survival.turret.maxCount
-		fonts.text(self, "塔台 %d/%d · 库存 %d · %s 部署" % [run.structures.size(), capacity, run.turretKits, deploy_key], Vector2(size.x - 302, size.y - 75), 12, Color("625238"), "left", 700)
+		fonts.text(self, "塔台 %d/%d · 库存 %d · %s 部署" % [run.structures.size(), capacity, run.turretKits, deploy_key], Vector2(size.x - 302, size.y - 75), 12, RadioPaint.INK if interact else RadioPaint.MUTED, "left", 700)
 	if run.tutorial.active:
 		var steps: Array = model.catalog.metadata.tutorialSteps
 		var step: Dictionary = steps[int(run.tutorial.stepIndex)]
@@ -414,7 +417,7 @@ func _draw_running_hints() -> void:
 		var top: float = _tutorial_rect().end.y + 6 if run.tutorial.active else 94.0
 		var rect := Rect2(size.x - 202, top, 188, 72)
 		RadioPaint.surface(self, rect)
-		fonts.text(self, "FPS %d" % Engine.get_frames_per_second(), rect.position + Vector2(10, 14), 10, Color("91c4aa"), "left", 700)
+		fonts.text(self, "FPS %d" % Engine.get_frames_per_second(), rect.position + Vector2(10, 14), 10, RadioPaint.MINT, "left", 700)
 		fonts.text(self, "敌人 %d  弹体 %d  拾取 %d" % [model.enemies.size(), model.projectiles.size() + model.enemy_shots.size(), model.pickups.size()], rect.position + Vector2(10, 33), 9, RadioPaint.PAPER, "left", 600)
 		fonts.text(self, "输入 " + ("手柄" if _using_gamepad else "键鼠"), rect.position + Vector2(10, 53), 9, RadioPaint.MUTED, "left", 600)
 
@@ -452,7 +455,7 @@ func _draw_field_operation() -> void:
 	if operation.contested:
 		accent = RadioPaint.SIGNAL_CONTESTED
 	var rect := Rect2(14, 116, 270, 46 if hint.is_empty() else 76)
-	RadioPaint.surface(self, rect, false, false, false, Color("1b2720"))
+	RadioPaint.surface(self, rect, false, false, false, RadioPaint.PANEL)
 	draw_rect(Rect2(rect.position + Vector2(4, 7), Vector2(2, rect.size.y - 14)), accent)
 	var center: Vector2 = rect.position + Vector2(30, 23 if hint.is_empty() else 32)
 	if operation.marker_visible():
@@ -499,7 +502,7 @@ func _draw_supply_routes(operation: FieldOperation, origin: Vector2) -> void:
 	for location: Vector2 in operation.caches.values():
 		if location.distance_squared_to(player) <= 155 * 155:
 			expanded = true
-	RadioPaint.surface(self, Rect2(origin, Vector2(270, 114 if expanded else 42)), false, false, false, Color("1b201e"))
+	RadioPaint.surface(self, Rect2(origin, Vector2(270, 114 if expanded else 42)), false, false, false, RadioPaint.PANEL)
 	if not expanded:
 		var x: float = 7
 		for kind: FieldOperation.Cache in operation.caches:
@@ -675,7 +678,7 @@ func _draw_market() -> void:
 	var compact: bool = layout.compact
 	var market: Dictionary = model.run.fieldMarket
 	var tab: String = str(market.get("tab", "stock"))
-	RadioPaint.surface(self, frame, false, true, false, Color("222a24"))
+	RadioPaint.surface(self, frame, false, true, false, RadioPaint.PANEL)
 	draw_rect(Rect2(frame.position + Vector2(pad, 10), Vector2(frame.size.x - pad * 2, 2)), Color("9c7650"))
 	RadioPaint.radio_mark(self, frame.position + Vector2(pad, 19), RadioPaint.COPPER, 1.12)
 	fonts.text(self, "余火交易站", frame.position + Vector2(pad + 39, 34),
@@ -689,7 +692,7 @@ func _draw_market() -> void:
 	fonts.fit(self, subtitle, frame.position + Vector2(pad, 58), 12 if compact else 14,
 		frame.size.x - pad * 2 - 200, RadioPaint.MUTED, "left", 700, 10)
 	var wallet := Rect2(frame.end.x - pad - 178, frame.position.y + 20, 178, 42)
-	RadioPaint.surface(self, wallet, false, false, false, Color("172019"))
+	RadioPaint.surface(self, wallet, false, false, false, RadioPaint.WELL)
 	draw_rect(Rect2(wallet.position + Vector2(5, 7), Vector2(2, 28)), RadioPaint.GOLD)
 	fonts.text(self, "拾荒币", wallet.position + Vector2(15, 21), 12, RadioPaint.MUTED, "left", 800)
 	fonts.fit(self, str(floori(model.run.scrap)), Vector2(wallet.end.x - 12, wallet.position.y + 21),
@@ -700,7 +703,7 @@ func _draw_market() -> void:
 		fonts.text(self, "本批货物已售完", frame.get_center(), 19, RadioPaint.PAPER, "center", 800)
 	if tab == "support" and int(layout.columns) == 3 and _market_cards.size() < 6:
 		var manual: Rect2 = _market_card_rect(layout, maxi(2, _market_cards.size()))
-		RadioPaint.surface(self, manual, false, false, false, Color("19231e"))
+		RadioPaint.surface(self, manual, false, false, false, RadioPaint.WELL)
 		fonts.text(self, "部署手册", manual.position + Vector2(14, 21), 16 if compact else 20, RadioPaint.PAPER_LIGHT, "left", 900)
 		var lines: Array[String] = ["T / Y 开始部署", "空地确认，Esc / B 取消", "靠近后按互动键回收，保留耐久", "工程与维护技能可以强化塔台"]
 		for index: int in range(lines.size()):
@@ -730,17 +733,17 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 			accent = Color(BuildPaths.PATHS[path].color)
 			rank = mini(2, BuildPaths.progress(model.run, path))
 			badge = "%s %d/2" % [BuildPaths.PATHS[path].label, rank]
-	RadioPaint.surface(self, rect, true, true, false, Color("ded0a8") if equipped else Color("cdbb96"))
+	RadioPaint.surface(self, rect, false, true, false, RadioPaint.TILE if equipped else RadioPaint.WELL)
 	var icon_size: float = 54 if compact else 65
 	var icon_rect := Rect2(rect.position + Vector2(10, 11), Vector2(icon_size, icon_size + 15))
-	RadioPaint.surface(self, icon_rect, false, false, false, Color("242d27"))
+	RadioPaint.surface(self, icon_rect, false, false, false, RadioPaint.TILE)
 	draw_rect(Rect2(icon_rect.position + Vector2(6, 4), Vector2(icon_rect.size.x - 12, 2)), accent)
 	var title_x: float = icon_rect.end.x + 10
 	var text_width: float = rect.end.x - title_x - 12
 	fonts.fit_ellipsized(self, badge, Vector2(title_x, rect.position.y + 18),
-		11 if compact else 12, text_width, accent.darkened(0.67), 900)
+		11 if compact else 12, text_width, accent, 900)
 	fonts.fit_ellipsized(self, str(item.name), Vector2(title_x, rect.position.y + 42),
-		18 if compact else 22, text_width, RadioPaint.INK, 900)
+		18 if compact else 22, text_width, RadioPaint.WHITE, 900)
 	var lines: Array[String] = []
 	if card.gun:
 		var texture: Texture2D = assets.weapon_texture(item.id)
@@ -759,9 +762,9 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 			lines.push_front(state.preview)
 	for index: int in range(mini(2, lines.size())):
 		fonts.fit_ellipsized(self, lines[index], Vector2(title_x, rect.position.y + 63 + index * 16),
-			11 if compact else 13, text_width, Color("443826"), 700)
+			11 if compact else 13, text_width, RadioPaint.MUTED, 700)
 	var separator: float = rect.end.y - 62
-	draw_line(Vector2(rect.position.x + 10, separator), Vector2(rect.end.x - 10, separator), Color("9f8c65"))
+	draw_line(Vector2(rect.position.x + 10, separator), Vector2(rect.end.x - 10, separator), RadioPaint.EDGE)
 	if card.gun:
 		var note: String = "标价 %d 拾荒币" % state.price
 		if int(state.tier) > 0:
@@ -776,11 +779,11 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 		if not state.switchWarnings.is_empty():
 			note += "  /  %d项改件需确认" % state.switchWarnings.size()
 		fonts.fit_ellipsized(self, note, Vector2(rect.position.x + 10, rect.end.y - 53), 11 if compact else 12,
-			rect.size.x - 20, Color("864126") if not state.switchWarnings.is_empty() else Color("4c4130"), 900)
+			rect.size.x - 20, RadioPaint.ALERT if not state.switchWarnings.is_empty() else RadioPaint.PAPER, 900)
 	else:
 		var count: String = "%d/%d 已购买" % [state.count, state.max] if is_finite(float(state.max)) else "可重复购买"
 		fonts.fit_ellipsized(self, count, Vector2(rect.position.x + 10, rect.end.y - 53),
-			11, rect.size.x - 20, Color("4c4130"), 800)
+			11, rect.size.x - 20, RadioPaint.PAPER, 800)
 
 
 func _weapon_confirmation_layout() -> Dictionary:
@@ -820,7 +823,7 @@ func _build_weapon_confirmation() -> void:
 func _draw_weapon_confirmation() -> void:
 	var data: Dictionary = _weapon_confirmation_layout()
 	var rect: Rect2 = data.rect
-	RadioPaint.surface(self, rect, false, true, false, Color("272b22"))
+	RadioPaint.surface(self, rect, false, true, false, RadioPaint.PANEL)
 	var weapon: Dictionary = model.catalog.parameters("weapons", data.pending.id)
 	var title: String = "切换前确认 · " + str(weapon.name)
 	if data.pending.has("sellId"):
@@ -869,14 +872,14 @@ func _draw_pause() -> void:
 	var rect: Rect2 = _pause_frame()
 	var compact: bool = rect.size.y < 355
 	var point: Vector2 = rect.position
-	RadioPaint.surface(self, rect, false, true, false, Color("202923"))
-	draw_line(point + Vector2(25, 12), Vector2(rect.end.x - 25, point.y + 12), Color("977349"))
+	RadioPaint.surface(self, rect, false, true, false, RadioPaint.PANEL)
+	draw_line(point + Vector2(25, 12), Vector2(rect.end.x - 25, point.y + 12), RadioPaint.AMBER)
 	RadioPaint.radio_mark(self, point + Vector2(25, 24), RadioPaint.COPPER, 0.85)
 	fonts.title(self, "行动暂停", point + Vector2(61, 37 if compact else 44), 28 if compact else 35)
 	fonts.text(self, _time(model.run.elapsed), Vector2(rect.end.x - 25, point.y + (39 if compact else 46)),
 		21, RadioPaint.PAPER, "right", 900, "mono")
 	draw_line(point + Vector2(25, 64 if compact else 76),
-		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), Color("564f3c"))
+		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), RadioPaint.EDGE)
 	var help: String = "手柄 Menu / B 继续 · A 确认" if _using_gamepad else "P / Esc 继续 · 方向键选择"
 	if not model.relay.chips.is_empty():
 		help = "芯片   " + RelayView.chip_names(model.relay)
@@ -918,9 +921,9 @@ func _draw_result() -> void:
 	var point: Vector2 = data.point
 	var inset: float = data.inset
 	var won: bool = model.screen == GameSession.Screen.RESULT_WIN
-	var accent: Color = Color(model.catalog.metadata.palette.cyan if won else model.catalog.metadata.palette.rust)
-	RadioPaint.surface(self, Rect2(point, Vector2(data.width, data.height)), false, true, false, Color("232820"))
-	RadioPaint.paper_clip(self, point + Vector2(float(data.width) / 2 - 13, 6))
+	var accent: Color = RadioPaint.MINT if won else RadioPaint.ALERT
+	RadioPaint.surface(self, Rect2(point, Vector2(data.width, data.height)), false, true, false, RadioPaint.PANEL)
+	RadioPaint.dial(self, point + Vector2(float(data.width) / 2 - 48, 18), 96, 0.5)
 	RadioPaint.radio_mark(self, point + Vector2(inset, 15 if compact else 18 * visual), accent, 0.72 if compact else 0.9 * visual)
 	var title: String = "生存记录已归档" if run.result == "retire" else "撤离成功" if won and (run.rule == "extract" or model.field_operation.extracted) else "坚守成功" if won else "尸潮压境" if run.endless else "信号中断"
 	fonts.text(self, title, point + Vector2(inset + (40 if compact else 54 * visual), 35 if compact else 44 * visual),
@@ -941,12 +944,12 @@ func _draw_result() -> void:
 		["击败感染者", str(int(run.kills)), RadioPaint.WHITE], ["获得铜币", "+%d" % run.payout.copper, Color("dfaa67")]]
 	for index: int in range(primary.size()):
 		var at: Vector2 = Vector2(point.x + inset + index * (float(data.primaryW) + float(data.gap)), data.top)
-		RadioPaint.surface(self, Rect2(at, Vector2(data.primaryW, data.primaryH)), false, false, false, Color("2e2b24"))
+		RadioPaint.surface(self, Rect2(at, Vector2(data.primaryW, data.primaryH)), false, false, false, RadioPaint.TILE)
 		fonts.text(self, primary[index][0], at + Vector2(13, 20 if compact else 24 * visual), 10 if compact else 13 * visual, RadioPaint.MUTED, "left", 800)
 		fonts.fit(self, primary[index][1], at + Vector2(13, 49 if compact else 58 * visual), 24 if compact else 31 * visual,
 			float(data.primaryW) - 25, primary[index][2], "left", 900, 16, "display")
-	draw_rect(Rect2(point.x + inset, data.bodyY, data.leftW, data.bodyH), Color("24231e"))
-	draw_rect(Rect2(data.rightX, data.bodyY, data.rightW, data.bodyH), Color("24231e"))
+	draw_rect(Rect2(point.x + inset, data.bodyY, data.leftW, data.bodyH), RadioPaint.WELL)
+	draw_rect(Rect2(data.rightX, data.bodyY, data.rightW, data.bodyH), RadioPaint.WELL)
 	fonts.text(self, "战况记录", Vector2(point.x + inset + 14, float(data.bodyY) + (19 if compact else 23 * visual)), 13 if compact else 16 * visual, RadioPaint.PAPER, "left", 900)
 	var secondary: Array[Array] = [["精英", str(int(run.eliteKills))], ["造成伤害", str(roundi(float(run.damageDealt)))],
 		["命中率", "%d%%" % roundi(float(run.accuracy) * 100)], ["最长无伤", _time(run.maxNoHitTime)],

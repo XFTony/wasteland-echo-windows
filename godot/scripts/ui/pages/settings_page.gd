@@ -73,8 +73,8 @@ static func paint(view: MenuView) -> void:
 	var pad: float = data.pad
 	var compact: bool = data.compact
 	var in_run: bool = view.session.screen == GameSession.Screen.PAUSED
-	RadioPaint.surface(view, frame, false, true, false, Color("202923"))
-	draw_divider(view, frame.position + Vector2(pad, 11), frame.size.x - pad * 2, Color("977349"))
+	RadioPaint.surface(view, frame, false, true, false, RadioPaint.PANEL)
+	draw_divider(view, frame.position + Vector2(pad, 11), frame.size.x - pad * 2, RadioPaint.AMBER)
 	RadioPaint.radio_mark(view, frame.position + Vector2(pad, 25 if compact else 30), RadioPaint.COPPER, 0.82)
 	view.fonts.title(view, "设置", frame.position + Vector2(pad + 34, 36 if compact else 44), 30 if compact else 36)
 	if in_run:
@@ -87,14 +87,14 @@ static func paint(view: MenuView) -> void:
 			Color("9bc7b0") if connected else RadioPaint.MUTED, "right", 800)
 	for group: Dictionary in data.groups:
 		var bounds: Rect2 = group.rect
-		RadioPaint.surface(view, bounds, false, false, false, Color("18211b"))
+		RadioPaint.surface(view, bounds, false, false, false, RadioPaint.WELL)
 		view.draw_rect(Rect2(bounds.position + Vector2(10, 9), Vector2(3, 17)), RadioPaint.COPPER)
 		view.fonts.text(view, group.title, bounds.position + Vector2(21, 17),
 			13 if compact else 15, RadioPaint.PAPER_LIGHT, "left", 900)
 		for row: Dictionary in group.rows:
 			_paint_row(view, row.id, row.rect, compact)
 	var footer_y: float = frame.end.y - pad - 45
-	draw_divider(view, Vector2(frame.position.x + pad, footer_y), frame.size.x - pad * 2, Color("564f3c"))
+	draw_divider(view, Vector2(frame.position.x + pad, footer_y), frame.size.x - pad * 2, RadioPaint.EDGE)
 	var message: String = view.session.message
 	if message.is_empty():
 		if view.session.settings_section == 2:
@@ -197,7 +197,7 @@ static func _paint_row(view: MenuView, key: String, rect: Rect2, compact: bool) 
 	var spec: Array = OPTIONS[key]
 	var kind: String = spec[1]
 	var point := Vector2(rect.position.x + 8, rect.get_center().y)
-	draw_divider(view, rect.position + Vector2(0, 1), rect.size.x, Color("3b4436"))
+	draw_divider(view, rect.position + Vector2(0, 1), rect.size.x, RadioPaint.EDGE)
 	var width: float = rect.size.x - (170 if kind == "range" else 111)
 	var font_size: int = 13 if compact else 15
 	view.fonts.fit_ellipsized(view, spec[0], point, font_size, width, RadioPaint.PAPER, 800)
@@ -209,7 +209,7 @@ static func _paint_row(view: MenuView, key: String, rect: Rect2, compact: bool) 
 	var right: float = rect.end.x - 5
 	var cell := Rect2(right - small - field_width - 4, point.y - height / 2, field_width, height)
 	if key == "uiScale":
-		RadioPaint.surface(view, cell, false, false, false, Color("222920"))
+		RadioPaint.surface(view, cell, false, false, false, RadioPaint.TILE)
 		view.fonts.text(view, _value(view, key), cell.get_center(), 13, RadioPaint.PAPER, "center", 800)
 	var raw: float = float(view.session.save_data.settings[key])
 	var level: float = (raw - 0.8) / 0.4 if key == "uiScale" else raw
@@ -219,7 +219,7 @@ static func _paint_row(view: MenuView, key: String, rect: Rect2, compact: bool) 
 	var meter_w: float = minf(110, meter_end - point.x - (90 if compact else 110))
 	if meter_w >= 24:
 		var meter_x: float = meter_end - meter_w
-		view.draw_rect(Rect2(meter_x, point.y - 2, meter_w, 4), Color("3d4336"))
+		view.draw_rect(Rect2(meter_x, point.y - 2, meter_w, 4), RadioPaint.EDGE)
 		view.draw_rect(Rect2(meter_x, point.y - 2, meter_w * clampf(level, 0, 1), 4), RadioPaint.COPPER)
 
 

@@ -7,12 +7,12 @@ const RARITY_LABELS: Dictionary = {"standard": "标准行装", "advanced": "精�
 
 static func accent(kind: String, item: Dictionary, catalog: GameCatalog) -> Color:
 	if item.is_empty():
-		return Color("5f5d54")
+		return RadioPaint.MUTED
 	if kind == "weapon":
 		return Color(catalog.metadata.icons.rangeBands.get(item.rangeBand, {}).get("color", "#d2a64f"))
 	if kind == "skin":
-		return Color(item.get("accent", "#b55238"))
-	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else Color("879468")
+		return Color(item.get("accent", "#b55238")).lightened(0.43)
+	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else RadioPaint.MINT
 
 
 static func weapon_summary(weapon: Dictionary) -> Array[String]:

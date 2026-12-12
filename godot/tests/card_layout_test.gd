@@ -21,11 +21,12 @@ func _run() -> void:
 		_check(Rect2(0, 0, 256, 384).encloses(profile.illustration), "illustration stays on source frame")
 		_check(profile.header.end.y < profile.illustration.position.y, "header hardware and illustration are separated")
 	for id: String in catalog.all("upgrades"):
-		var option: Dictionary = catalog.parameters("upgrades", id)
 		var texture: Texture2D = CombatArt.icon(catalog, id)
-		var profile: UpgradeCardArtLayout = CombatArt.card_layout(option.family, option.rarity)
+		if texture.resource_path.ends_with("/focusProtocol.webp"):
+			_check(UpgradeGlyph.bitmap_ink(texture).end.y == 85, "optics exclude adjacent atlas row")
 		for dimensions: Vector2 in [Vector2(216, 396), Vector2(292, 480), Vector2(584, 960)]:
-			var region: Rect2 = profile.illustration_for(dimensions)
+			var region: Rect2 = UpgradeCard.illustration_area(dimensions).grow(-6)
+			_check(region.position.y > 30 and region.end.y < dimensions.y * 0.49, "live art clears header and label")
 			var placed: Rect2 = UpgradeGlyph.fitted_bitmap_rect(texture, region)
 			_check(placed.get_center().distance_to(region.get_center()) < 0.01 and region.encloses(placed), "actual bitmap ink is centered and contained: " + id)
 	var card := UpgradeCard.new()

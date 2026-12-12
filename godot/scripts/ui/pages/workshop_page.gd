@@ -37,7 +37,7 @@ static func build(view: MenuView) -> void:
 
 static func paint(view: MenuView) -> void:
 	var rect: Rect2 = frame(view.size)
-	RadioPaint.surface(view, rect, false, true, false, Color("25291f"))
+	RadioPaint.surface(view, rect, false, true, false, RadioPaint.PANEL)
 	view.fonts.text(view, "战地改件档案", rect.position + Vector2(22, 31), 25, RadioPaint.PAPER_LIGHT, "left", 900)
 	var waves: int = WorkshopRules.completed_waves(view.session.save_data)
 	view.fonts.text(view, "最高完成 %d 轮 · 每轮45秒连续生存 · 解锁永久保留" % waves, rect.position + Vector2(22, 65), 13, RadioPaint.GOLD)
@@ -103,7 +103,7 @@ static func run_lines(model: RunSimulation) -> Array[String]:
 
 static func paint_run(view: BattleView, page: int) -> void:
 	var rect: Rect2 = frame(view.size)
-	RadioPaint.surface(view, rect, false, true, false, Color("25291f"))
+	RadioPaint.surface(view, rect, false, true, false, RadioPaint.PANEL)
 	view.fonts.text(view, "本局战地改件", rect.position + Vector2(22, 31), 25, RadioPaint.PAPER_LIGHT, "left", 900)
 	var lines: Array[String] = run_lines(view.model)
 	for index: int in range(lines.size()):
