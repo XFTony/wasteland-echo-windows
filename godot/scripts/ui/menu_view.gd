@@ -322,7 +322,8 @@ func _draw_deployment() -> void:
 	var text_x: float = right.position.x + (18 if compact else 30)
 	fonts.title(self, "连续生存", Vector2(text_x, detail_y + 18), 19 if compact else 27)
 	var lines: Array[String] = ["移动躲避 · 自动瞄准射击", "拾取经验 · 交易站购枪改装",
-		"42 秒后校准战地信标，领取拾荒币", "2:30 后可从已校准信标主动撤离"]
+		"%d 秒后守信标 · 领币并解锁二选一补给" % FieldOperation.SIGNAL_AT,
+		"%d:%02d 后可回信标撤离，也可继续战斗" % [floori(FieldOperation.EXTRACTION_AT / 60), int(FieldOperation.EXTRACTION_AT) % 60]]
 	for index: int in range(lines.size()):
 		fonts.fit(self, lines[index], Vector2(text_x, detail_y + (46 if compact else 60)
 			+ index * (20 if compact else 28)), 12 if compact else 16, right.size.x - 45,

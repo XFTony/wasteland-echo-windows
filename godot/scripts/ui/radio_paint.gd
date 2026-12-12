@@ -14,6 +14,14 @@ const ORANGE: Color = Color("b55238")
 const SIGNAL: Color = Color("e0b571")
 const SIGNAL_READY: Color = Color("9cccb3")
 const SIGNAL_CONTESTED: Color = Color("e99575")
+const CACHE_ART: Dictionary = {
+	FieldOperation.Cache.SALVAGE: preload("res://assets/world/props/field-salvage.svg"),
+	FieldOperation.Cache.SUPPORT: preload("res://assets/world/props/field-support.svg"),
+}
+const CACHE_COLORS: Dictionary = {
+	FieldOperation.Cache.SALVAGE: Color("96e4ce"),
+	FieldOperation.Cache.SUPPORT: Color("ffad78"),
+}
 
 
 static func tag(rect: Rect2, torn: bool = false) -> PackedVector2Array:

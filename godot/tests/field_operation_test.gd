@@ -13,6 +13,7 @@ func _run() -> void:
 	_catalog = load("res://content/game_catalog.tres") as GameCatalog
 	for map_id: String in FieldOperation.SITES:
 		_test_contract(map_id)
+		_test_supplies(map_id)
 	_test_pool()
 	_test_drops()
 	_test_navigation()
@@ -49,6 +50,8 @@ func _test_contract(map_id: String) -> void:
 	hostile.speed = 0
 	model.tick(0.05)
 	_check(operation.contested and operation.hold == 0, map_id + " living enemy contests the circle")
+	model.combat.kill_enemy(model, hostile, {"owner": "environment"})
+	_check(operation.hold == FieldOperation.CLEAR_BONUS, map_id + " eliminating an intruder advances calibration")
 	model.release_entities()
 	_advance(model, 1.0)
 	var held: float = operation.hold
@@ -77,12 +80,86 @@ func _test_contract(map_id: String) -> void:
 	_check(operation.phase == FieldOperation.Phase.READY and operation.hold == 0, map_id + " leaving cancels extraction")
 	_place_player(model, operation.position)
 	model.interact()
+	hostile = model.spawn_enemy("drifter", operation.position.x + 45, operation.position.y)
+	hostile.speed = 0
+	model.tick(0.05)
+	_check(operation.contested and operation.hold == 0, map_id + " extraction remains blocked")
+	model.combat.kill_enemy(model, hostile, {"owner": "environment"})
+	_check(operation.hold == 0, map_id + " no kill shortcut during extraction")
+	model.release_entities()
 	_advance(model, FieldOperation.EXTRACTION_HOLD + 0.05)
 	_check(model.screen == GameSession.Screen.RESULT_WIN and operation.extracted and int(model.save.wins) == 1
 		and model.save.runHistory.size() == 1 and int(model.run.payout.gold) == 0,
 		map_id + " extraction records one victory using endless settlement")
 	model.finish_run("win")
 	_check(model.save.runHistory.size() == 1, map_id + " settlement is idempotent")
+	model.release_entities()
+
+
+func _test_supplies(map_id: String) -> void:
+	var model: RunSimulation = _new_model(map_id)
+	var op: FieldOperation = model.field_operation
+	var nav: FlowNavigation = model.navigations.medium
+	_check(op.caches.size() == 2, map_id + " has both routes")
+	if op.caches.size() != 2:
+		return
+	var salvage: Vector2 = op.caches[FieldOperation.Cache.SALVAGE]
+	var support: Vector2 = op.caches[FieldOperation.Cache.SUPPORT]
+	for point: Vector2 in [salvage, support]:
+		_check(nav.distances[nav.world_index(point.x, point.y)] >= 4 and op.blocks_placement(point)
+			and point.distance_to(op.position) >= 300, map_id + " reachable and protected route")
+	_check(salvage.distance_to(support) >= 400, map_id + " distinct detours")
+	_place_player(model, salvage)
+	model.interact()
+	_check(op.claimed == FieldOperation.Cache.NONE, map_id + " cannot collect before calibration")
+	_place_player(model, op.position)
+	model.run.elapsed = FieldOperation.SIGNAL_AT
+	op.update(model, op.hold_required)
+	var balance: float = model.run.scrap
+	model.spawn_pickup("xp", support.x, support.y, 40)
+	model.spawn_pickup("scrap", support.x, support.y, 7)
+	var kit: Dictionary = model.spawn_pickup("medkit", support.x, support.y, 15)
+	_check(op.salvage_preview(model) == Vector2i(48, 7), map_id + " exact preview excludes medicine")
+	_place_player(model, salvage)
+	_check(model.interaction() == RunSimulation.Interaction.SALVAGE and op.offers_available(), map_id + " explicit choice only")
+	model.toggle_pause()
+	model.interact()
+	_check(op.offers_available(), map_id + " pause cannot claim")
+	model.toggle_pause()
+	model.interact()
+	_check(op.claimed == FieldOperation.Cache.SALVAGE and model.run.scrap == balance + 7
+		and model.pickups.size() == 1 and kit.active and model.screen == GameSession.Screen.UPGRADE,
+		map_id + " recovery pays, enters upgrade, and preserves medicine")
+	while model.screen == GameSession.Screen.UPGRADE and not model.run.upgradeOptions.is_empty():
+		if not model.upgrades.salvage(model):
+			break
+		model.tick(0.05)
+	_place_player(model, support)
+	model.interact()
+	_check(model.run.turretKits == 0 and not op.offers_available(), map_id + " second route locks")
+	for full: bool in [false, true]:
+		model.start_run({"mapId": map_id, "tutorial": false, "seed": 148, "fieldOperation": true})
+		_check(op.claimed == FieldOperation.Cache.NONE and op.receipt.is_empty(), map_id + " no claim persists")
+		_place_player(model, op.position)
+		model.run.elapsed = FieldOperation.SIGNAL_AT
+		op.update(model, op.hold_required)
+		if full:
+			for index: int in range(int(model.catalog.metadata.survival.turret.maxCount)):
+				model.structures.grant_kit(model)
+		_place_player(model, support)
+		var player: Dictionary = model.run.player
+		player.hp = float(player.maxHp) * 0.5
+		balance = model.run.scrap
+		model.interact()
+		model.interact()
+		_check(op.claimed == FieldOperation.Cache.SUPPORT and is_equal_approx(player.hp, float(player.maxHp) * 0.75)
+			and model.run.turretKitHealth.size() == int(model.run.turretKits), map_id + " healing and kit inventory")
+		_check(model.structures.owned_count(model) == (int(model.catalog.metadata.survival.turret.maxCount) if full else 1)
+			and model.run.scrap == balance + (FieldOperation.SPARE_SCRAP if full else 0), map_id + " capped kit conversion")
+		_place_player(model, op.position)
+		model.run.elapsed = FieldOperation.EXTRACTION_AT
+		model.interact()
+		_check(op.phase == FieldOperation.Phase.EXTRACTING, map_id + " extraction remains optional")
 	model.release_entities()
 
 
@@ -198,16 +275,36 @@ func _test_visual() -> void:
 	battle._process(0)
 	world.synchronize()
 	await _capture("signal-ready-540")
-	var action: RadioButton = battle._market_action
-	_check(action.visible, "the live HUD offers the extraction hit target")
-	for pressed: bool in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.position = action.get_global_rect().get_center()
-		event.global_position = event.position
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = pressed
-		root.push_input(event, true)
+	_place_player(model, operation.caches[FieldOperation.Cache.SUPPORT] + Vector2(42, 16))
+	model.run.player.hp = 64
+	var supply: Vector2 = operation.caches[FieldOperation.Cache.SUPPORT]
+	model.spawn_pickup("scrap", supply.x + 100, supply.y + 88, 6)
+	model.spawn_pickup("medkit", supply.x - 96, supply.y + 32, 22)
+	model.spawn_pickup("xp", supply.x + 124, supply.y + 60, 1)
+	world.synchronize()
+	await _capture("signal-support-540")
+	_check(battle._interaction == RunSimulation.Interaction.SUPPORT, "support matches its hit target")
+	model.save.settings.showFps = true
+	model.run.tutorial.active = true
+	battle.refresh()
+	await _capture("signal-debug-540")
+	model.run.tutorial.active = false
+	model.save.settings.showFps = false
+	battle.refresh()
+	root.size = Vector2i(1280, 720)
 	await process_frame
+	_place_player(model, operation.caches[FieldOperation.Cache.SALVAGE] + Vector2(48, 12))
+	world.synchronize()
+	await _capture("signal-salvage-720")
+	await _click(battle._market_action)
+	_check(operation.claimed == FieldOperation.Cache.SALVAGE, "one click actually claims salvage")
+	_place_player(model, operation.position + Vector2(36, 43))
+	root.size = Vector2i(960, 540)
+	await process_frame
+	world.synchronize()
+	await _capture("signal-claimed-540")
+	_check(battle._market_action.visible, "the live HUD offers the extraction hit target")
+	await _click(battle._market_action)
 	_check(operation.phase == FieldOperation.Phase.EXTRACTING, "the native HUD invokes extraction")
 	_advance(model, FieldOperation.EXTRACTION_HOLD + 0.1)
 	await _capture("signal-settlement-540")
@@ -216,6 +313,17 @@ func _test_visual() -> void:
 	game.queue_free()
 	await process_frame
 	await create_timer(0.22).timeout
+
+
+func _click(action: RadioButton) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = action.get_global_rect().get_center()
+		event.global_position = event.position
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		root.push_input(event, true)
+	await process_frame
 
 
 func _place_player(model: RunSimulation, at: Vector2) -> void:
@@ -231,7 +339,7 @@ func _advance(model: RunSimulation, seconds: float) -> void:
 func _capture(name: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
-	var directory: String = ProjectSettings.globalize_path("res://../output/field-operations/screenshots")
+	var directory: String = ProjectSettings.globalize_path("res://../output/echo-audit/screenshots")
 	DirAccess.make_dir_recursive_absolute(directory)
 	_check(root.get_texture().get_image().save_png(directory.path_join(name + ".png")) == OK, "saved " + name)
 

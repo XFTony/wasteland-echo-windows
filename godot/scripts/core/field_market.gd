@@ -187,7 +187,7 @@ func state(model: RunSimulation, id: String) -> Dictionary:
 	var status: String = "available"
 	if count >= maximum:
 		status = "soldOut"
-	elif item.effect == "turret" and model.structures.owned_count(model) >= int(model.catalog.metadata.survival.turret.maxCount):
+	elif item.effect == "turret" and model.structures.at_capacity(model):
 		status = "capacity"
 	elif remaining > 0.001:
 		status = "cooldown"
@@ -228,7 +228,8 @@ func purchase(model: RunSimulation, id: String) -> Dictionary:
 	if item.is_empty() or current.status != "available":
 		model.run.fieldMarket.message = {"soldOut": "该改件已达到本局上限",
 			"fullHealth": "生命已满，无需购买急救包", "capped": "属性已达到上限",
-			"capacity": "场上与库存合计最多4座塔台", "cooldown": "还需战斗 %d 秒补货" % ceili(float(current.get("remaining", 0))),
+			"capacity": "场上与库存合计最多%d座塔台" % int(model.catalog.metadata.survival.turret.maxCount),
+			"cooldown": "还需战斗 %d 秒补货" % ceili(float(current.get("remaining", 0))),
 			"insufficient": "还差 %d 拾荒币" % int(current.get("difference", 0))}.get(current.status, "货品不可用")
 		current["ok"] = false
 		return current
@@ -246,8 +247,7 @@ func purchase(model: RunSimulation, id: String) -> Dictionary:
 		"magnet":
 			player.pickupRadius *= 1.15
 		"turret":
-			model.run.turretKits += 1
-			model.run.turretKitHealth.append(1.0)
+			model.structures.grant_kit(model)
 		"engineering":
 			model.run.engineering += 1
 		_:

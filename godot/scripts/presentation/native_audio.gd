@@ -175,7 +175,7 @@ func consume(events: Array[Dictionary]) -> void:
 				play_tone("boss")
 			"fieldSignal":
 				play_tone("ui", 0.68)
-			"fieldSignalReady":
+			"fieldSignalReady", "fieldSupply":
 				play_tone("levelup", 0.76)
 			"result":
 				play_tone("ui" if event.result == "retire" else "win" if event.result == "win" else "lose")

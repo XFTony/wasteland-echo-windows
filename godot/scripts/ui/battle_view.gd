@@ -16,9 +16,7 @@ var _market_cards: Array[Dictionary] = []
 var _market_frame: Dictionary = {}
 var _market_action: RadioButton
 var _tutorial_action: RadioButton
-var _near_station: bool = false
-var _near_tower: bool = false
-var _can_extract: bool = false
+var _interaction: RunSimulation.Interaction = RunSimulation.Interaction.NONE
 var _using_gamepad: bool = false
 var _navigation_focus_enabled: bool = false
 var _last_focused_action: String = ""
@@ -43,10 +41,8 @@ func _process(_delta: float) -> void:
 
 
 func _update_running_controls() -> void:
-	_near_station = not model.field_market.nearest(model).is_empty()
-	_near_tower = not _near_station and not model.structures.nearest_recoverable(model).is_empty()
-	_can_extract = model.field_operation.can_extract(model)
-	_market_action.visible = _near_station or _near_tower or _can_extract or model.run.placement != null
+	_interaction = model.interaction()
+	_market_action.visible = _interaction != RunSimulation.Interaction.NONE
 	if is_instance_valid(_tutorial_action):
 		_tutorial_action.visible = bool(model.run.tutorial.active)
 		_tutorial_action.position = _tutorial_rect().position + Vector2(292, 82)
@@ -297,7 +293,7 @@ func _draw_hud(view_width: float) -> void:
 	draw_rect(Rect2(26, 64, 246 * clampf(float(player.xp) / float(player.xpNext), 0, 1), 8), Color("91c4aa"))
 	var path: String = BuildPaths.for_weapon(player.weaponId)
 	var rank: int = BuildPaths.progress(run, path)
-	var label: String = "%s · 尸潮%d · 威胁%d" % [model.catalog.parameters("maps", run.mapId).name, 1 + floori(float(run.elapsed) / 45), run.threatLevel]
+	var wave: int = 1 + floori(float(run.elapsed) / WorkshopRules.WAVE_SECONDS)
 	if model.build_paths_enabled and not path.is_empty():
 		var accent := Color(BuildPaths.PATHS[path].color)
 		var track: String = "%s %d/2" % [BuildPaths.PATHS[path].label, mini(2, rank)]
@@ -311,7 +307,7 @@ func _draw_hud(view_width: float) -> void:
 		for index: int in range(segments):
 			draw_rect(Rect2(202 + 18 * index, 83, 14, 5), accent if index < filled else Color("524a3c"))
 	else:
-		fonts.fit(self, label, Vector2(26, 86), 10, 246, RadioPaint.MUTED, "left", 800, 9)
+		fonts.fit(self, model.catalog.parameters("maps", run.mapId).name, Vector2(26, 86), 10, 246, RadioPaint.MUTED, "left", 800, 9)
 	RadioPaint.surface(self, Rect2(view_width / 2 - 86, 12, 172, 58), false, true)
 	var timer: String = "∞ " + _time(run.elapsed) if run.endless else "加时 " + _time(run.overtime) if float(run.elapsed) >= float(run.duration) else _time(float(run.duration) - float(run.elapsed))
 	fonts.text(self, timer, Vector2(view_width / 2, 33), 23, RadioPaint.WHITE, "center", 900)
@@ -326,7 +322,7 @@ func _draw_hud(view_width: float) -> void:
 	RadioPaint.surface(self, Rect2(view_width - 184, 14, 170, 73), false, true)
 	fonts.text(self, "击败 %d" % run.kills, Vector2(view_width - 170, 31), 13, RadioPaint.WHITE, "left", 900)
 	fonts.text(self, "拾荒币 %d" % run.scrap, Vector2(view_width - 170, 52), 12, RadioPaint.GOLD, "left", 900)
-	fonts.fit(self, "尸潮 %d  /  威胁 %d" % [1 + floori(float(run.elapsed) / 45), run.threatLevel],
+	fonts.fit(self, "尸潮 %d  /  威胁 %d" % [wave, run.threatLevel],
 		Vector2(view_width - 170, 72), 10, 142, RadioPaint.MUTED, "left", 800, 9)
 	for enemy: Dictionary in model.enemies:
 		if not enemy.active or not enemy.boss:
@@ -364,14 +360,19 @@ func _draw_running_hints() -> void:
 		var label: String = "塔台支援"
 		if not primary.is_empty():
 			label = "余火交易站 · " + _compass_heading(Vector2(primary.x, primary.y) - Vector2(run.player.x, run.player.y))
-		if run.placement != null:
-			label = "确认部署 · Esc/B取消" if run.placement.valid else str(run.placement.reason)
-		elif _can_extract:
-			label = key + " · 请求撤离"
-		elif _near_station:
-			label = key + " · 进入交易站"
-		elif _near_tower:
-			label = key + " · 回收附近塔台"
+		match _interaction:
+			RunSimulation.Interaction.DEPLOY:
+				label = "确认部署 · Esc/B取消" if run.placement.valid else str(run.placement.reason)
+			RunSimulation.Interaction.EXTRACT:
+				label = key + " · 请求撤离"
+			RunSimulation.Interaction.SALVAGE:
+				label = key + " · 选回收箱，放弃支援"
+			RunSimulation.Interaction.SUPPORT:
+				label = key + " · 选支援箱，放弃回收"
+			RunSimulation.Interaction.TRADE:
+				label = key + " · 进入交易站"
+			RunSimulation.Interaction.RECOVER:
+				label = key + " · 回收附近塔台"
 		fonts.fit(self, label, Vector2(size.x - 279, size.y - 100), 14, 256, RadioPaint.INK, "left", 900, 11)
 		var deploy_key: String = "Y" if _using_gamepad else SettingsPage.key_label(str(model.save.keyBindings.get("deployTurret", "KeyT")))
 		var capacity: int = model.catalog.metadata.survival.turret.maxCount
@@ -391,7 +392,8 @@ func _draw_running_hints() -> void:
 		draw_rect(Rect2(rect.position + Vector2(14, 88), Vector2((rect.size.x - 112) * clampf(float(run.tutorial.progress) / float(step.target), 0, 1), 8)), RadioPaint.GOLD)
 		fonts.text(self, ("%.1f / %.1f" if float(step.target) < 3 else "%d / %d") % [minf(float(step.target), float(run.tutorial.progress)), step.target], rect.position + Vector2(14, 105), 9, RadioPaint.MUTED, "left", 700)
 	if settings.showFps:
-		var rect := Rect2(size.x - 202, 94, 188, 72)
+		var top: float = _tutorial_rect().end.y + 6 if run.tutorial.active else 94.0
+		var rect := Rect2(size.x - 202, top, 188, 72)
 		RadioPaint.surface(self, rect)
 		fonts.text(self, "FPS %d" % Engine.get_frames_per_second(), rect.position + Vector2(10, 14), 10, Color("91c4aa"), "left", 700)
 		fonts.text(self, "敌人 %d  弹体 %d  拾取 %d" % [model.enemies.size(), model.projectiles.size() + model.enemy_shots.size(), model.pickups.size()], rect.position + Vector2(10, 33), 9, RadioPaint.PAPER, "left", 600)
@@ -408,19 +410,21 @@ func _draw_field_operation() -> void:
 	var detail: String = "距上线 %s" % _time(ceilf(FieldOperation.SIGNAL_AT - elapsed))
 	var hint: String = ""
 	var show_progress: bool = false
+	var offset: Vector2 = operation.position - Vector2(model.run.player.x, model.run.player.y)
 	if operation.marker_visible():
 		title = operation.title
-		var offset: Vector2 = operation.position - Vector2(model.run.player.x, model.run.player.y)
-		var where: String = "已进入信标区" if operation.contains_player(model) else "方向 " + _compass_heading(offset)
+		var where: String = _bearing(offset, operation.contains_player(model))
 		match operation.phase:
 			FieldOperation.Phase.CALIBRATING:
-				detail = "区域被占 · 清理圈内敌人" if operation.contested else "%s · 校准 %.0f%%" % [where, operation.progress() * 100]
-				hint = "守住范围 · 奖励 %d 拾荒币" % operation.reward
+				detail = "圈内击杀 +%d 秒 · %.0f%%" % [FieldOperation.CLEAR_BONUS, operation.progress() * 100] if operation.contested else "%s · 校准 %.0f%%" % [where, operation.progress() * 100]
+				hint = "守圈 %d 秒 · +%d 币" % [operation.hold_required, operation.reward]
+				if not operation.caches.is_empty():
+					hint += "及补给二选一"
 				show_progress = true
 			FieldOperation.Phase.READY:
 				accent = RadioPaint.SIGNAL_READY
-				detail = "校准完成 · +%d 拾荒币" % operation.reward
-				hint = "还需 %s 开放撤离" % _time(ceilf(FieldOperation.EXTRACTION_AT - elapsed)) if elapsed < FieldOperation.EXTRACTION_AT else where + " · 可撤离"
+				detail = operation.receipt if not operation.receipt.is_empty() else "校准完成 · +%d 拾荒币" % operation.reward
+				hint = where + (" · %s 后可撤离" % _time(ceilf(FieldOperation.EXTRACTION_AT - elapsed)) if elapsed < FieldOperation.EXTRACTION_AT else " · 可撤离")
 			FieldOperation.Phase.EXTRACTING:
 				accent = RadioPaint.SIGNAL_READY
 				detail = "区域被占 · 撤离暂停" if operation.contested else "正在撤离 · %.1f 秒" % maxf(0, FieldOperation.EXTRACTION_HOLD - operation.hold)
@@ -428,17 +432,89 @@ func _draw_field_operation() -> void:
 				show_progress = true
 	if operation.contested:
 		accent = RadioPaint.SIGNAL_CONTESTED
-	var rect := Rect2(14, 116, 258, 38 if hint.is_empty() else 73)
+	var rect := Rect2(14, 116, 270, 46 if hint.is_empty() else 76)
 	RadioPaint.surface(self, rect, false, false, false, Color("1b2720"))
 	draw_rect(Rect2(rect.position + Vector2(4, 7), Vector2(2, rect.size.y - 14)), accent)
-	fonts.fit_ellipsized(self, title, rect.position + Vector2(13, 14), 13, 222, accent, 900)
-	fonts.fit_ellipsized(self, detail, rect.position + Vector2(13, 30 if hint.is_empty() else 35),
-		11, 230, RadioPaint.WHITE, 800)
+	var center: Vector2 = rect.position + Vector2(30, 23 if hint.is_empty() else 32)
+	if operation.marker_visible():
+		_draw_compass(center, offset, accent, operation.contains_player(model))
+	else:
+		draw_texture_rect(WorldView.SIGNAL_ART, Rect2(center - Vector2(17, 17), Vector2(34, 34)), false)
+	fonts.fit_ellipsized(self, title, rect.position + Vector2(55, 14), 14, 203, accent, 900)
+	fonts.fit_ellipsized(self, detail, rect.position + Vector2(55, 32 if hint.is_empty() else 35),
+		12, 203, RadioPaint.WHITE, 800)
 	if not hint.is_empty():
-		fonts.fit_ellipsized(self, hint, rect.position + Vector2(13, 54), 11, 230, RadioPaint.MUTED, 700)
+		fonts.fit_ellipsized(self, hint, rect.position + Vector2(55, 55), 11, 203, RadioPaint.MUTED, 700)
 	if show_progress:
-		draw_rect(Rect2(rect.position + Vector2(13, 64), Vector2(232, 3)), Color("3d463a"))
-		draw_rect(Rect2(rect.position + Vector2(13, 64), Vector2(232 * operation.progress(), 3)), accent)
+		draw_rect(Rect2(rect.position + Vector2(13, 66), Vector2(244, 4)), Color("3d463a"))
+		draw_rect(Rect2(rect.position + Vector2(13, 66), Vector2(244 * operation.progress(), 4)), accent)
+	if operation.offers_available():
+		_draw_supply_routes(operation, rect.position + Vector2(0, rect.size.y + 4))
+
+
+func _bearing(offset: Vector2, inside: bool) -> String:
+	if inside:
+		return "已到达"
+	var nav: FlowNavigation = model.navigations.medium
+	return "%s %.1f 格" % [_compass_heading(offset), offset.length() / nav.cell_size]
+
+
+func _draw_compass(center: Vector2, offset: Vector2, accent: Color, inside: bool) -> void:
+	draw_circle(center, 18, Color("111914"))
+	draw_arc(center, 17, 0, TAU, 40, Color(accent, 0.55), 1.5)
+	for axis: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+		draw_line(center + axis * 14, center + axis * 18, accent, 2)
+	if inside:
+		draw_circle(center, 8, accent, false, 2)
+		draw_circle(center, 3, accent)
+		return
+	var forward: Vector2 = offset.normalized()
+	var side: Vector2 = forward.orthogonal()
+	draw_colored_polygon(PackedVector2Array([center + forward * 13, center - forward * 9 + side * 8,
+		center - forward * 5, center - forward * 9 - side * 8]), accent)
+
+
+func _draw_supply_routes(operation: FieldOperation, origin: Vector2) -> void:
+	var player := Vector2(model.run.player.x, model.run.player.y)
+	var expanded: bool = float(model.run.elapsed) - operation.calibrated_at < 8
+	for location: Vector2 in operation.caches.values():
+		if location.distance_squared_to(player) <= 155 * 155:
+			expanded = true
+	RadioPaint.surface(self, Rect2(origin, Vector2(270, 114 if expanded else 42)), false, false, false, Color("1b201e"))
+	if not expanded:
+		var x: float = 7
+		for kind: FieldOperation.Cache in operation.caches:
+			var point: Vector2 = origin + Vector2(x, 5)
+			var offset: Vector2 = operation.caches[kind] - player
+			var name_text: String = "回收" if kind == FieldOperation.Cache.SALVAGE else "支援"
+			draw_texture_rect(RadioPaint.CACHE_ART[kind], Rect2(point, Vector2(30, 30)), false)
+			fonts.fit_ellipsized(self, name_text + " " + _bearing(offset, false), point + Vector2(33, 15),
+				11, 97, RadioPaint.CACHE_COLORS[kind], 800)
+			x += 131
+		return
+	var gain: Vector2i = operation.salvage_preview(model)
+	fonts.text(self, "补给二选一", origin + Vector2(12, 14), 12, RadioPaint.PAPER_LIGHT, "left", 900)
+	fonts.text(self, "靠近确认 · 可跳过", origin + Vector2(257, 14), 11, RadioPaint.MUTED, "right", 700)
+	var y: float = 26
+	var near: FieldOperation.Cache = operation.nearby_cache(model)
+	for kind: FieldOperation.Cache in operation.caches:
+		var point: Vector2 = origin + Vector2(7, y)
+		var color: Color = RadioPaint.CACHE_COLORS[kind]
+		var offset: Vector2 = operation.caches[kind] - player
+		draw_rect(Rect2(point, Vector2(256, 39)), Color(color, 0.17 if near == kind else 0.055))
+		draw_rect(Rect2(point, Vector2(2, 39)), color)
+		draw_texture_rect(RadioPaint.CACHE_ART[kind], Rect2(point + Vector2(6, 1), Vector2(36, 36)), false)
+		var salvage: bool = kind == FieldOperation.Cache.SALVAGE
+		var title: String = "全域回收" if salvage else "应急支援"
+		var effect: String = "全图合计 · +%d 经验 / +%d 币" % [gain.x, gain.y]
+		if not salvage:
+			var extra: String = "满仓折 %d 币" % FieldOperation.SPARE_SCRAP if model.structures.at_capacity(model) else "塔台套件 +1"
+			var heal: int = ceili(operation.support_heal(model))
+			effect = "生命 +%d · %s" % [heal, extra] if heal > 0 else "生命已满 · " + extra
+		fonts.text(self, title, point + Vector2(46, 11), 12, color, "left", 900)
+		fonts.text(self, _bearing(offset, near == kind), point + Vector2(249, 11), 11, color, "right", 800)
+		fonts.fit_ellipsized(self, effect, point + Vector2(46, 29), 11, 206, RadioPaint.WHITE, 700)
+		y += 43
 
 
 func _compass_heading(offset: Vector2) -> String:
@@ -452,7 +528,7 @@ func _tutorial_rect() -> Rect2:
 		if enemy.active and enemy.boss:
 			boss = true
 			break
-	return Rect2(size.x - minf(380, size.x - 28) - 14, 126 if boss else 78, minf(380, size.x - 28), 116)
+	return Rect2(size.x - minf(380, size.x - 28) - 14, 126 if boss else 96, minf(380, size.x - 28), 116)
 
 
 func _mechanic_status(weapon: Dictionary) -> Dictionary:
@@ -586,7 +662,7 @@ func _draw_market() -> void:
 	fonts.text(self, "余火交易站", frame.position + Vector2(pad + 39, 34),
 		24 if compact else 29, RadioPaint.PAPER_LIGHT, "left", 900)
 	var subtitle: String = {
-		"stock": "第 %d 批到货  /  已刷新 %d 次  /  每战斗45秒进货" % [maxi(1, int(market.get("shipmentWave", 0)) + 1), int(market.get("rerolls", 0))],
+		"stock": "第 %d 批到货  /  已刷新 %d 次  /  每战斗%d秒进货" % [maxi(1, int(market.get("shipmentWave", 0)) + 1), int(market.get("rerolls", 0)), WorkshopRules.WAVE_SECONDS],
 		"arsenal": "升阶提高基础伤害  /  回收按本局投入折算",
 		"supplies": "恢复生命、强化属性，或调校当前武器",
 		"support": "购买塔台套件，补充部署库存",
@@ -883,7 +959,10 @@ func _draw_result() -> void:
 			var operation_y: float = float(data.bodyY) + float(data.bodyH) * 0.56
 			fonts.text(self, "信标奖励", Vector2(float(data.rightX) + 14, operation_y),
 				12 if compact else 15 * visual, RadioPaint.GOLD, "left", 900)
-			fonts.fit(self, "+%d 拾荒币 · 已计入本局累计拾荒" % model.field_operation.reward,
+			var record: String = model.field_operation.receipt
+			if record.is_empty():
+				record = "已计入本局累计拾荒"
+			fonts.fit(self, "+%d 币 · %s" % [model.field_operation.reward, record],
 				Vector2(float(data.rightX) + 14, operation_y + (20 if compact else 27 * visual)),
 				10 if compact else 13 * visual, float(data.rightW) - 28, RadioPaint.PAPER, "left", 700, 9)
 		fonts.fit(self, "行动记录已归档，战利品已入账。", Vector2(float(data.rightX) + 14, float(data.bodyY) + float(data.bodyH) - (22 if compact else 27 * visual)),

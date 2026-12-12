@@ -406,6 +406,7 @@ func kill_enemy(model: RunSimulation, enemy: Dictionary, source: Dictionary) -> 
 	if not enemy.active:
 		return
 	model.run.kills += 1
+	model.field_operation.on_enemy_defeated(model, enemy)
 	if int(model.run.player.get("killMend", 0)) > 0 and int(model.run.kills) % 12 == 0:
 		model.run.player.hp = minf(float(model.run.player.maxHp), float(model.run.player.hp) + int(model.run.player.killMend))
 	var owner: String = str(source.get("owner", "environment"))
@@ -525,6 +526,14 @@ func update_pickups(model: RunSimulation, delta: float) -> void:
 			if pickup.type == "xp":
 				model.check_level_up()
 			model.push_event("pickup", {"pickupType": pickup.type})
+
+
+func recall_loot(model: RunSimulation) -> void:
+	# A radio recall emits one cue, even for a full pool.
+	for pickup: Dictionary in model.pickups:
+		if pickup.active and pickup.type in ["xp", "scrap"]:
+			_collect(model, pickup)
+	model.compact_entities()
 
 
 func _collect(model: RunSimulation, pickup: Dictionary) -> void:

@@ -4,6 +4,8 @@ extends RefCounted
 
 signal state_changed
 
+enum Interaction { NONE, DEPLOY, EXTRACT, SALVAGE, SUPPORT, TRADE, RECOVER }
+
 var catalog: GameCatalog
 var save: Dictionary
 var run: Dictionary = {}
@@ -295,13 +297,37 @@ func _recycle_released() -> void:
 	pickup_pool.recycle_released()
 
 
-func interact() -> void:
+func interaction() -> Interaction:
 	if screen != GameSession.Screen.RUNNING:
-		return
+		return Interaction.NONE
 	if run.placement != null:
-		structures.confirm(self)
-	elif not field_operation.begin_extraction(self) and not field_market.open(self):
-		structures.recover(self)
+		return Interaction.DEPLOY
+	if field_operation.can_extract(self):
+		return Interaction.EXTRACT
+	match field_operation.nearby_cache(self):
+		FieldOperation.Cache.SALVAGE:
+			return Interaction.SALVAGE
+		FieldOperation.Cache.SUPPORT:
+			return Interaction.SUPPORT
+	if not field_market.nearest(self).is_empty():
+		return Interaction.TRADE
+	if not structures.nearest_recoverable(self).is_empty():
+		return Interaction.RECOVER
+	return Interaction.NONE
+
+
+func interact() -> void:
+	match interaction():
+		Interaction.DEPLOY:
+			structures.confirm(self)
+		Interaction.EXTRACT:
+			field_operation.begin_extraction(self)
+		Interaction.SALVAGE, Interaction.SUPPORT:
+			field_operation.claim(self)
+		Interaction.TRADE:
+			field_market.open(self)
+		Interaction.RECOVER:
+			structures.recover(self)
 
 
 func rebuild_obstacle_grid() -> void:

@@ -9,6 +9,18 @@ func owned_count(model: RunSimulation) -> int:
 	return model.run.structures.size() + int(model.run.turretKits) if not model.run.is_empty() else 0
 
 
+func at_capacity(model: RunSimulation) -> bool:
+	return owned_count(model) >= int(model.catalog.metadata.survival.turret.maxCount)
+
+
+func grant_kit(model: RunSimulation) -> bool:
+	if at_capacity(model):
+		return false
+	model.run.turretKits += 1
+	model.run.turretKitHealth.append(1.0)
+	return true
+
+
 func preview(model: RunSimulation) -> Dictionary:
 	if model.run.is_empty() or model.run.placement == null:
 		return {}
@@ -57,6 +69,8 @@ func validate(model: RunSimulation, x: float, y: float, navigation: bool = false
 	var distance: float = sqrt(GeometryRules.distance_squared(x, y, run.player.x, run.player.y))
 	if distance < 44 or distance > 142:
 		return {"ok": false, "reason": "在身旁空地部署"}
+	if model.field_operation.blocks_placement(Vector2(x, y)):
+		return {"ok": false, "reason": "请给信标和补给箱留出空间"}
 	for obstacle: Dictionary in model.obstacles:
 		var nx: float = clampf(x, float(obstacle.x), float(obstacle.x) + float(obstacle.w))
 		var ny: float = clampf(y, float(obstacle.y), float(obstacle.y) + float(obstacle.h))
