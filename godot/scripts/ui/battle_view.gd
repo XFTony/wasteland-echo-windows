@@ -14,6 +14,8 @@ var fonts := UiFonts.new()
 var _buttons: Array[Control] = []
 var _market_cards: Array[Dictionary] = []
 var _market_frame: Dictionary = {}
+var _market_readout: String = ""
+var _market_pointer := Vector2(-1, -1)
 var _market_action: RadioButton
 var _tutorial_action: RadioButton
 var _swap_action: RadioButton
@@ -55,6 +57,13 @@ func _update_running_controls() -> void:
 		_tutorial_action.position = _tutorial_rect().position + Vector2(292, 82)
 
 
+func _update_market_note() -> void:
+	var note: String = _market_note()
+	if note != _market_readout:
+		_market_readout = note
+		queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
 	var previous_gamepad: bool = _using_gamepad
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
@@ -67,6 +76,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.2:
 		_using_gamepad = bool(model.save.settings.gamepadEnabled) if model != null else false
 		_set_navigation_focus(_using_gamepad)
+	if not _market_cards.is_empty() and event is InputEventMouse:
+		_market_pointer = get_global_transform_with_canvas().affine_inverse() * event.position
+		_update_market_note()
 	if previous_gamepad != _using_gamepad:
 		queue_redraw()
 
@@ -90,6 +102,8 @@ func refresh() -> void:
 		button.queue_free()
 	_buttons.clear()
 	_market_cards.clear()
+	_market_readout = ""
+	_market_pointer = Vector2(-1, -1)
 	_market_action = null
 	_tutorial_action = null
 	var dimensions: Vector2 = get_viewport_rect().size
@@ -290,6 +304,8 @@ func _set_navigation_focus(enabled: bool) -> void:
 
 func _remember_focus(command: String) -> void:
 	_last_focused_action = command
+	if not _market_cards.is_empty():
+		_update_market_note.call_deferred()
 
 
 func _draw_hud(view_width: float) -> void:
@@ -667,6 +683,23 @@ func _build_market() -> void:
 	_button("fieldClose", "返回战斗", Rect2(frame.end.x - pad - 166, frame.end.y - 60, 166, 40), true)
 
 
+func _market_note() -> String:
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	var pointer: Vector2 = _market_pointer
+	for card: Dictionary in _market_cards:
+		var box: Rect2 = card.rect
+		if _navigation_focus_enabled:
+			if not owner is RadioButton or not box.has_point(owner.position + owner.size / 2):
+				continue
+		elif not box.has_point(pointer):
+			continue
+		var item: Dictionary = card.item
+		if card.gun:
+			return str(item.name) + "   /   " + " · ".join(ItemPresentation.weapon_summary(item))
+		return str(item.name) + "   /   " + str(item.detail)
+	return ""
+
+
 func _draw_market() -> void:
 	if not model.run.fieldMarket.get("pendingWeaponChange", {}).is_empty():
 		_draw_weapon_confirmation()
@@ -688,6 +721,8 @@ func _draw_market() -> void:
 		"supplies": "恢复生命、强化属性，或调校当前武器",
 		"support": "购买塔台套件，补充部署库存",
 	}.get(tab, "")
+	if not _market_readout.is_empty():
+		subtitle = _market_readout
 	fonts.fit(self, subtitle, frame.position + Vector2(pad, 58), 12 if compact else 14,
 		frame.size.x - pad * 2 - 200, RadioPaint.MUTED, "left", 700, 10)
 	var wallet := Rect2(frame.end.x - pad - 178, frame.position.y + 20, 178, 42)

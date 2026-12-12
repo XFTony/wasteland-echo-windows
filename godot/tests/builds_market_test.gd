@@ -148,6 +148,15 @@ func _test_market() -> void:
 		root.size = dimensions
 		await process_frame
 		await _capture("stock-%dx%d" % [dimensions.x, dimensions.y])
+		var counter: BattleView = _game.get("battle")
+		var first: Dictionary = counter._market_cards[0]
+		var motion := InputEventMouseMotion.new()
+		motion.position = counter.get_global_transform() * first.rect.get_center()
+		root.push_input(motion, true)
+		await process_frame
+		await process_frame
+		_check(counter._market_readout.contains(first.item.name), "hover gives offer details")
+		await _capture("readout-%d" % dimensions.y)
 	await _click("fieldRefresh")
 	_check(market.stock != initial and float(_model.run.scrap) == 350 - price, "real refresh button charges and replaces stock")
 	_check(_model.field_market.refresh_price(_model) > price and seed_before == _model.random.state, "refresh price rises and combat RNG stays independent")
