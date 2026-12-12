@@ -1,6 +1,6 @@
 class_name MenuView
 extends Control
-## Native camp, deployment and field desk navigation.
+## Layout arithmetic follows the reference pages; interaction uses native Controls.
 
 var session: GameSession
 var assets: AssetStore
@@ -59,7 +59,7 @@ func _draw() -> void:
 		var dimensions: Vector2 = backdrop.get_size() * factor
 		draw_texture_rect(backdrop, Rect2((size - dimensions) / 2, dimensions), false)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.039, 0.055, 0.039, 0.04)
-		if session.page == GameSession.Page.MAIN else Color(RadioPaint.WELL, 0.58))
+		if session.page == GameSession.Page.MAIN else Color(0.055, 0.067, 0.047, 0.24))
 	match session.page:
 		GameSession.Page.MAIN:
 			_draw_main()
@@ -180,7 +180,7 @@ func _main_metrics() -> Dictionary:
 	var compact: bool = size.y < 600 or size.x < 980
 	var tiny: bool = size.x < 720 or size.y < 420
 	var margin: float = clampf(size.x * 0.054, 20, 104)
-	var rail: float = minf(434, size.x * (0.48 if tiny else 0.335))
+	var rail: float = minf(434, size.x * (0.48 if tiny else 0.40))
 	var header: float = floorf(size.y * (0.18 if tiny else 0.208))
 	return {"compact": compact, "tiny": tiny, "margin": margin, "rail": rail,
 		"titleY": header, "titleSize": minf(82 if not compact else 65, rail * 0.19),
@@ -194,10 +194,10 @@ func _build_main() -> void:
 	if not metrics.tiny:
 		add_portrait(Rect2(size.x * 0.603, size.y * 0.345, size.x * 0.19, size.y * 0.48))
 	var start: RadioButton = add_action_button("start", "开始游戏",
-		Rect2(metrics.margin, metrics.buttonY, metrics.rail, metrics.primaryH), true)
+		Rect2(metrics.margin, metrics.buttonY, metrics.rail, metrics.primaryH), true, false, "选择装备与战区")
 	start.camp_symbol = "start"
 	var choices: Array[Array] = [
-		["shop", "营地商栈"], ["settings", "设置"], ["credits", "行动档案"],
+		["shop", "拾荒者商栈"], ["settings", "设置"], ["credits", "行动档案"],
 	]
 	var row_top: float = float(metrics.buttonY) + float(metrics.primaryH) + float(metrics.gap)
 	for index: int in range(choices.size()):
@@ -213,24 +213,23 @@ func _draw_main() -> void:
 	var title_y: float = float(metrics.titleY)
 	var title_size: float = float(metrics.titleSize)
 	draw_texture_rect(_gradient, Rect2(Vector2.ZERO, size), false)
+	var mark_y: float = title_y - (32 if metrics.tiny else 66 if metrics.compact else 81)
+	var mark_scale: float = 0.63 if metrics.tiny else 0.84
+	RadioPaint.radio_mark(self, Vector2(margin + 2, mark_y), RadioPaint.COPPER, mark_scale)
+	draw_line(Vector2(margin + 34, mark_y + 10),
+		Vector2(margin + float(metrics.rail), mark_y + 10), Color("625440"))
 	var title: String = "荒原回响"
 	var title_font: Font = fonts.font_for("brand", 900)
 	var title_width: float = title_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT,
 		-1, roundi(title_size * fonts.ui_scale)).x
 	title_size *= minf(1, float(metrics.rail) / maxf(1, title_width))
-	fonts.text(self, title, Vector2(margin + 3, title_y + 4), title_size, Color("863d24"), "left", 900, "brand")
-	fonts.text(self, title, Vector2(margin, title_y), title_size, RadioPaint.PAPER_LIGHT, "left", 900, "brand")
+	fonts.text(self, title, Vector2(margin + 3, title_y + 4), title_size, Color("141712"), "left", 900, "brand")
+	fonts.text(self, title, Vector2(margin, title_y), title_size, Color("f3e0b3"), "left", 900, "brand")
 	fonts.tracked(self, "WASTELAND ECHO", Vector2(margin + 4, title_y + title_size * 0.76),
 		9 if metrics.tiny else 12, 1.3 if metrics.tiny else 3.4)
-	if not metrics.tiny:
-		var dial_y: float = title_y + title_size * 0.76
-		var dial_start: float = margin + 30 + 14 * (7 * fonts.ui_scale + 3.4)
-		var span_width: float = margin + float(metrics.rail) - dial_start
-		if span_width > 35:
-			RadioPaint.dial(self, Vector2(dial_start, dial_y + 4), span_width, 0.72)
 	var footer_y: float = size.y - (17 if metrics.tiny else 35)
 	if not metrics.tiny:
-		draw_line(Vector2(margin, footer_y - 19), Vector2(margin + float(metrics.rail), footer_y - 19), Color("886045"))
+		draw_line(Vector2(margin, footer_y - 19), Vector2(margin + float(metrics.rail), footer_y - 19), Color("625440"))
 	fonts.text(self, "铜币 %d   /   金币 %d" % [session.save_data.currencies.copper,
 		session.save_data.currencies.gold], Vector2(margin + 2, footer_y), 11 if metrics.tiny else 13,
 		RadioPaint.PAPER, "left", 700)
@@ -239,7 +238,7 @@ func _draw_main() -> void:
 		hint = "方向键选择 · A 确认"
 	var hint_width: float = minf(290, size.x * 0.4)
 	var hint_rect := Rect2(size.x - margin - hint_width, footer_y - 14, hint_width, 28)
-	draw_rect(hint_rect, Color(RadioPaint.WELL, 0.84))
+	draw_rect(hint_rect, Color(0.055, 0.064, 0.050, 0.79))
 	fonts.fit(self, hint, hint_rect.get_center(), 11 if metrics.tiny else 13,
 		hint_rect.size.x - 14, RadioPaint.PAPER, "center", 700, 10)
 
@@ -281,10 +280,10 @@ func _build_deployment() -> void:
 	var right: Rect2 = layout.right
 	var content_height: float = minf(right.size.y, right.size.y if compact else 720)
 	var content_y: float = right.position.y + maxf(0, (right.size.y - content_height) * 0.46)
-	var gap: float = 6 if compact else 14
+	var gap: float = 3 if compact else 10
 	var selector_area: float = content_height - (34 if compact else 76) - (42 if compact else 68)
-	selector_area -= gap * 4
-	var selector_height: float = selector_area * 0.4
+	selector_area -= (14 if compact else 25) + gap * 5
+	var selector_height: float = selector_area * 0.44
 	var arrow: float = maxf(27 if compact else 38, minf(34 if compact else 48, selector_height * 0.34))
 	var arrow_y: float = content_y + (selector_height - arrow) / 2 + (3 if compact else 7)
 	var pad: float = 12 if compact else 22
@@ -295,7 +294,7 @@ func _build_deployment() -> void:
 	var contract_y: float = content_y + selector_height + gap
 	add_action_button("contract", "切换委托  ›", Rect2(right.end.x - 160, contract_y, 138, 34))
 	var readout_y: float = content_y + selector_area + gap * 3
-	add_action_button("deploy", "出发", Rect2(right.position.x,
+	add_action_button("deploy", "进入地图 · 连续生存", Rect2(right.position.x,
 		readout_y + (34 if compact else 76) + gap, right.size.x, 42 if compact else 68), true)
 
 
@@ -304,37 +303,33 @@ func _draw_deployment() -> void:
 	var compact: bool = layout.compact
 	var margin: Vector2 = layout.margin
 	draw_rect(Rect2(margin, Vector2(minf(275 if compact else 520, size.x * 0.48), layout.header)),
-		Color(RadioPaint.WELL, 0.95))
+		Color(0.055, 0.051, 0.039, 0.9))
 	fonts.title(self, "作战部署", margin + Vector2(14 if compact else 24,
 		float(layout.header) * 0.42), 25 if compact else 43)
 	fonts.text(self, "选择战区和委托", margin + Vector2(15 if compact else 26,
 		float(layout.header) * 0.8), 10 if compact else 12, RadioPaint.MUTED, "left", 600)
 	var left: Rect2 = layout.left
 	var right: Rect2 = layout.right
-	draw_rect(left, RadioPaint.PANEL)
-	var stage: Rect2 = left.grow(-12)
-	stage.size.y -= 60 if compact else 105
-	for i: int in range(1, 10):
-		var tick_y: float = stage.position.y + stage.size.y * i / 10
-		draw_rect(Rect2(stage.position.x, tick_y, 12 if i % 2 else 6, 2), RadioPaint.EDGE)
-		draw_rect(Rect2(stage.end.x - 6, tick_y, 6, 2), RadioPaint.EDGE)
-	draw_rect(Rect2(stage.position.x, stage.end.y, stage.size.x, 2), RadioPaint.EDGE)
-	draw_rect(right, Color(RadioPaint.WELL, 0.95))
+	draw_rect(left, Color(0.106, 0.114, 0.086, 0.88))
+	draw_rect(right, Color(0.106, 0.114, 0.086, 0.92))
 	fonts.text(self, "出征行装", left.position + Vector2(18, 12 if compact else 20),
 		12 if compact else 16, RadioPaint.PAPER, "left", 800)
 	var content_height: float = minf(right.size.y, right.size.y if compact else 720)
 	var y: float = right.position.y + maxf(0, (right.size.y - content_height) * 0.46)
-	var gap: float = 6 if compact else 14
+	var gap: float = 3 if compact else 10
 	var selector_area: float = content_height - (34 if compact else 76) - (42 if compact else 68)
-	selector_area -= gap * 4
-	var selector_height: float = selector_area * 0.4
+	selector_area -= (14 if compact else 25) + gap * 5
+	var selector_height: float = selector_area * 0.44
 	var map: Dictionary = session.catalog.parameters("maps", session.selected("Map"))
-	RadioPaint.horizon(self, Rect2(right.position.x, y, right.size.x, selector_height), session.selected("Map"))
+	var photo := Rect2(right.position.x + 8, y + 6, right.size.x - 16, selector_height - 12)
+	RadioPaint.surface(self, photo.grow(4), true)
+	RadioPaint.horizon(self, photo, session.selected("Map"))
+	RadioPaint.paper_clip(self, Vector2(photo.end.x - 53, photo.position.y - 4))
 	fonts.text(self, "战区地图", Vector2(right.position.x + (12 if compact else 22),
-		y + (13 if compact else 22)), 11 if compact else 13, RadioPaint.AMBER, "left", 900)
+		y + (13 if compact else 22)), 11 if compact else 13, RadioPaint.WHITE, "left", 900)
 	fonts.fit(self, map.name, Vector2(right.get_center().x, y + selector_height * (0.48 if compact else 0.46)),
-		21 if compact else 32, right.size.x - 160, RadioPaint.WHITE, "center", 900, 12)
-	fonts.fit(self, map.description, Vector2(right.get_center().x, y + selector_height * 0.78),
+		19 if compact else 28, right.size.x - 160, RadioPaint.WHITE, "center", 900, 12)
+	fonts.fit(self, map.description, Vector2(right.get_center().x, y + selector_height * 0.75),
 		10 if compact else 13, right.size.x - 145, RadioPaint.PAPER, "center", 700, 10)
 	var detail_y: float = y + selector_height + gap
 	var text_x: float = right.position.x + (18 if compact else 30)
@@ -344,12 +339,12 @@ func _draw_deployment() -> void:
 		"%d 秒后守信标 · 领币并解锁二选一补给" % FieldOperation.SIGNAL_AT,
 		"%d:%02d 后可回信标撤离，也可继续战斗" % [floori(FieldOperation.EXTRACTION_AT / 60), int(FieldOperation.EXTRACTION_AT) % 60]]
 	for index: int in range(lines.size()):
-		fonts.fit(self, lines[index], Vector2(text_x, detail_y + (46 if compact else 62)
+		fonts.fit(self, lines[index], Vector2(text_x, detail_y + (46 if compact else 60)
 			+ index * (20 if compact else 28)), 12 if compact else 16, right.size.x - 45,
-			RadioPaint.AMBER if index == 0 else RadioPaint.MUTED, "left", 800 if index == 0 else 400, 10)
+			RadioPaint.PAPER, "left", 700, 10)
 	var readout_y: float = y + selector_area + gap * 3
 	draw_rect(Rect2(right.position.x, readout_y, right.size.x, 34 if compact else 76),
-		Color(RadioPaint.WELL, 0.95))
+		Color(0.063, 0.059, 0.047, 0.92))
 	var record: int = RelayRules.record(session.save_data, session.selected("Map"), session.contract)
 	var values: Array[String] = ["持续计时" if session.contract == "classic" else "%d 秒" % record, "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
 	for index: int in range(3):

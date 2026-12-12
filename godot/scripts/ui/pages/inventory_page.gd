@@ -135,7 +135,7 @@ static func paint(view: MenuView) -> void:
 	var compact: bool = data.compact
 	var rect: Rect2 = data.rect
 	view.draw_rect(Rect2(rect.position, Vector2(minf(rect.size.x * (0.65 if compact else 0.54),
-		440 if compact else 720), data.header)), Color(RadioPaint.WELL, 0.95))
+		440 if compact else 720), data.header)), Color(0.055, 0.051, 0.039, 0.91))
 	RadioPaint.radio_mark(view, rect.position + Vector2(16 if compact else 25, 12 if compact else 17),
 		RadioPaint.GOLD, 0.7 if compact else 0.95)
 	view.fonts.title(view, "行装与背包", rect.position + Vector2(56 if compact else 78,
@@ -148,8 +148,8 @@ static func paint(view: MenuView) -> void:
 	RadioPaint.surface(view, Rect2(left.position, Vector2(left.size.x, 34 if compact else 54)), false, false, true)
 	var hero: Dictionary = view.session.catalog.parameters("heroes", view.session.selected("Hero"))
 	var portrait: Rect2 = data.portraitRect
-	view.draw_rect(portrait, Color(RadioPaint.PANEL, 0.9))
-	view.draw_rect(Rect2(portrait.position + Vector2(7, portrait.size.y - (12 if compact else 18)), Vector2(portrait.size.x - 14, 4 if compact else 6)), RadioPaint.EDGE)
+	view.draw_rect(portrait, Color(0.059, 0.055, 0.043, 0.48))
+	view.draw_rect(Rect2(portrait.position + Vector2(7, portrait.size.y - (12 if compact else 18)), Vector2(portrait.size.x - 14, 4 if compact else 6)), Color("594a34"))
 	if not compact and portrait.size.x > 110:
 		view.fonts.text(view, hero.callsign, Vector2(portrait.get_center().x, portrait.position.y + 17), 11,
 			Color(hero.accent), "center", 900, "mono")
@@ -160,7 +160,7 @@ static func paint(view: MenuView) -> void:
 		RadioPaint.MUTED, "center", 700, 10)
 	var grid: Rect2 = data.grid
 	view.draw_rect(Rect2(grid.position, Vector2(grid.size.x, 34 if compact else 52)),
-		Color(RadioPaint.WELL, 0.95))
+		Color(0.055, 0.051, 0.039, 0.9))
 	view.fonts.text(view, "战利品格", grid.position + Vector2(14, 17 if compact else 26),
 		15 if compact else 21, RadioPaint.PAPER, "left", 900)
 	view.fonts.text(view, "%d / %d" % [data.entries.size(), int(data.pages) * 12],
@@ -200,8 +200,8 @@ static func _paint_stats(view: MenuView, rect: Rect2, compact: bool) -> void:
 	var height: float = rect.size.y - title_height - (18 if compact else 27)
 	for index: int in range(4):
 		var point: Vector2 = rect.position + Vector2(inset + index * (width + gap), title_height)
-		RadioPaint.surface(view, Rect2(point, Vector2(width, height)), false, false, false, RadioPaint.TILE)
-		var color: Color = [RadioPaint.ALERT, Color("a5a08e"), RadioPaint.MINT, RadioPaint.GOLD][index]
+		RadioPaint.surface(view, Rect2(point, Vector2(width, height)), false, false, false, Color("393528"))
+		var color: Color = [Color("c97857"), Color("a5a08e"), Color("879468"), RadioPaint.GOLD][index]
 		view.fonts.text(view, ["生命", "护甲", "移动", "增伤"][index], point + Vector2(12, 17),
 			10 if compact else 12, RadioPaint.MUTED, "left", 700)
 		view.fonts.text(view, values[index], point + Vector2(12, height - 24),

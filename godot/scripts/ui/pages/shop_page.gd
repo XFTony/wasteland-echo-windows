@@ -84,9 +84,9 @@ static func paint(view: MenuView) -> void:
 	var x: float = float(data.margin)
 	var y: float = float(data.top)
 	var width: float = float(data.width)
-	view.draw_rect(Rect2(x, y, minf(width * 0.62, 620), data.header), Color(RadioPaint.WELL, 0.95))
-	RadioPaint.radio_mark(view, Vector2(x + 14, y + 12), RadioPaint.AMBER, 0.8 if compact else 1.0)
-	view.fonts.title(view, "营地商栈", Vector2(x + 55, y + (24 if compact else 31)), 28 if compact else 38)
+	view.draw_rect(Rect2(x, y, minf(width * 0.62, 620), data.header), Color(0.094, 0.106, 0.078, 0.94))
+	RadioPaint.radio_mark(view, Vector2(x + 14, y + 12), Color("b87343"), 0.8 if compact else 1.0)
+	view.fonts.title(view, "拾荒者商栈", Vector2(x + 55, y + (24 if compact else 31)), 28 if compact else 38)
 	if not compact:
 		view.fonts.text(view, "购买后在行装与背包中装备", Vector2(x + 57, y + 62),
 			12, RadioPaint.MUTED, "left", 500)
@@ -111,11 +111,11 @@ static func _paint_card(view: MenuView, item: Dictionary, rect: Rect2, compact: 
 	compact = rect.size.y < 145
 	var tiny: bool = rect.size.y < 116
 	var state: Dictionary = EconomyRules.shop_state(view.session.save_data, item, 3)
-	RadioPaint.surface(view, rect, false, false, false, RadioPaint.PANEL)
+	RadioPaint.surface(view, rect, false, false, false, Color("272921"))
 	var icon: float = 38 if tiny else 65 if compact else 80
 	var icon_center: Vector2 = rect.position + Vector2(14 + icon / 2,
 		rect.size.y / 2 if tiny else 18 + icon / 2)
-	view.draw_rect(Rect2(icon_center - Vector2.ONE * icon / 2, Vector2.ONE * icon), RadioPaint.WELL)
+	view.draw_rect(Rect2(icon_center - Vector2.ONE * icon / 2, Vector2.ONE * icon), Color("1c211b"))
 	view.draw_rect(Rect2(icon_center + Vector2(-icon / 2 + 7, icon / 2 - 4), Vector2(icon - 14, 1)), Color("5b5c46"))
 	view.draw_item_icon(item.grantType, item.grantId, icon_center, icon * 0.88)
 	var definition: Dictionary = view.session.catalog.parameters({"weapon": "weapons", "skin": "skins", "equipment": "equipment"}[item.grantType], item.grantId)
