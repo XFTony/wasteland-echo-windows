@@ -134,6 +134,8 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 		run.weaponStats[weapon.id] = {"shots": 0, "kills": 0, "damage": 0.0, "eliteKills": 0}
 	var count: int = 0
 	var interval: float = 0.0
+	var path: String = str(mechanic.get("buildPath", ""))
+	var attack_color: String = BuildPaths.PATHS.get(path, {}).get("color", weapon.color)
 	if weapon.attackType == "beam":
 		count = WeaponRules.projectile_count(weapon, player)
 		var muzzle: Dictionary = {"x": compact.muzzleX, "y": compact.muzzleY} if not compact.is_empty() else {
@@ -150,17 +152,19 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 				WeaponRules.target_range(weapon, player), hit_source,
 				1 + int(weapon.pierce) + int(player.pierceBonus) + int(mechanic.pierceBonus),
 				2 + minf(6, float(player.projectileRadiusBonus) + float(mechanic.radiusBonus)) / 2)
-			trace.merge({"color": weapon.color, "width": 4 + minf(6, float(player.projectileRadiusBonus)),
+			trace.merge({"color": attack_color, "width": 4 + minf(6, float(player.projectileRadiusBonus)) + (3 if path == "energy" else 0),
 				"life": 0.105, "maxLife": 0.105}, true)
 			effect(model, "beam", trace)
 	elif weapon.attackType in ["slash", "slam"]:
 		if run.attack != null:
 			return
-		var speed: float = minf(2.4, float(player.fireRateMultiplier) * float(refit.rate))
+		var speed: float = minf(2.4, float(player.fireRateMultiplier) * float(refit.rate)) / model.relay.interval_factor()
 		var windup: float = float(weapon.windup) / speed
 		var active_time: float = float(weapon.activeTime) / speed
 		var recovery: float = float(weapon.recovery) / speed
 		var scale: float = clampf(float(player.get("meleeRangeMultiplier", 1)), 1, 1.5)
+		if path == "melee":
+			scale *= 1.15
 		var sweep_sign: float = float(player.get("compactFacing", 0))
 		if sweep_sign == 0:
 			sweep_sign = signf(aim_x) if aim_x != 0 else 1
@@ -172,6 +176,8 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 			"offset": float(weapon.get("impactOffset", 0)) * scale, "arc": weapon.get("arc", 0),
 			"hitIds": {}, "source": source(model, weapon, attack_id, aim_x, aim_y, damage, critical, "melee", mechanic),
 			"waveSent": false, "impacted": false, "weapon": weapon}
+		if path == "melee":
+			run.attack["buildPath"] = path
 		interval = maxf(float(weapon.interval) / speed, windup + active_time + recovery + 0.035)
 		run.meleeSwings += 1
 	else:
@@ -196,8 +202,10 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 				"knockback": float(weapon.knockback) * float(player.knockbackMultiplier) * float(mechanic.knockbackMultiplier),
 				"owner": "player", "weaponId": weapon.id, "attackId": attack_id, "critical": critical,
 				"empowered": bool(mechanic.forceCritical) or (mechanic.procLabel != null and float(mechanic.damageMultiplier) >= 1.25),
-				"color": weapon.color, "attackKind": weapon.attackType, "bounces": int(weapon.get("bounces", 0)) + int(player.get("bounceBonus", 0)),
-				"blastRadius": float(weapon.get("blastRadius", 0)) * minf(1.4, float(player.get("blastRadiusMultiplier", 1)))}))
+				"color": attack_color, "attackKind": weapon.attackType,
+				"bounces": int(weapon.get("bounces", 0)) + int(player.get("bounceBonus", 0)) + int(path == "energy" and weapon.attackType == "disc"),
+				"blastRadius": float(weapon.get("blastRadius", 0)) * minf(1.4, float(player.get("blastRadiusMultiplier", 1))) * (1.15 if path == "energy" else 1.0),
+				"buildTrail": not path.is_empty()}))
 			model.entity_id += 1
 			count += 1
 	model.combat.commit_attack(model, weapon, aim_x, aim_y, compact, refit, mechanic, count, interval)
@@ -311,6 +319,10 @@ func update(model: RunSimulation, delta: float = 1.0 / 60) -> void:
 		var end: float = float(attack.angle) - float(attack.arc) / 2 * float(attack.sweepSign) + float(attack.arc) * progress * float(attack.sweepSign)
 		var x: float = float(player.x) if attack.type == "slash" else float(attack.x)
 		var y: float = float(player.y) - 12 if attack.type == "slash" else float(attack.y)
+		if attack.has("buildPath") and float(attack.previousAge) < float(attack.windup):
+			var radial: bool = attack.type == "slam"
+			model.push_event("buildStrike", {"path": attack.buildPath, "color": BuildPaths.PATHS[attack.buildPath].color,
+				"x": x, "y": y, "angle": attack.angle, "reach": attack.radius if radial else attack.range, "radial": radial})
 		for enemy: Dictionary in model.enemies:
 			if not enemy.active or attack.hitIds.has(enemy.id):
 				continue

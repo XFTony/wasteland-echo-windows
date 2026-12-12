@@ -6,6 +6,7 @@ var created: int = 0
 var _template: Dictionary
 var _kind: String
 var _free: Array[Dictionary] = []
+var _retired: Array[Dictionary] = []
 
 
 func _init(template: Dictionary, kind: String, warmup: int = 0) -> void:
@@ -62,11 +63,21 @@ func acquire(values: Dictionary = {}) -> Dictionary:
 	return item
 
 
-func release(item: Dictionary) -> void:
+func release(item: Dictionary, detached: bool = false) -> void:
 	if not bool(item.get("active", false)):
 		return
 	item.active = false
-	_free.append(item)
+	if detached:
+		_free.append(item)
+	else:
+		_retired.append(item)
+
+
+func recycle_released() -> void:
+	# Active collections and their spatial queries must stop seeing the old entity first.
+	if not _retired.is_empty():
+		_free.append_array(_retired)
+		_retired.clear()
 
 
 func stats() -> Dictionary:

@@ -21,7 +21,7 @@ func _run() -> void:
 			continue
 		_observations.clear()
 		var model := RunSimulation.new(catalog, sample.initialSave.duplicate(true))
-		model.start_run(sample.options)
+		model.start_run(sample.options.merged({"buildPaths": false}, true))
 		var cursor: int = 0
 		for checkpoint: Dictionary in sample.checkpoints:
 			while cursor <= int(checkpoint.after):
@@ -72,6 +72,8 @@ func _apply(model: RunSimulation, operation: Dictionary) -> void:
 			model.setup_navigation()
 		"fire":
 			model.fire_weapon(operation.x, operation.y)
+		"compact":
+			model.compact_entities()
 		"pause":
 			model.toggle_pause()
 		"step":
@@ -143,7 +145,7 @@ func _apply(model: RunSimulation, operation: Dictionary) -> void:
 			for index: int in range(int(operation.count)):
 				model.spawn_pickup(operation.types[index % operation.types.size()], float(player.x) + index * 2, float(player.y) + 70, 1)
 		"restart":
-			var options: Dictionary = {"seed": 88, "tutorial": false}
+			var options: Dictionary = {"seed": 88, "tutorial": false, "buildPaths": false}
 			options.merge(operation.get("options", {}), true)
 			model.start_run(options)
 		"invalidInput":
@@ -151,10 +153,10 @@ func _apply(model: RunSimulation, operation: Dictionary) -> void:
 		"poolReset":
 			var pool: EntityPool = model.enemy_pool if operation.pool == "enemy" else model.pickup_pool if operation.pool == "pickup" else model.projectile_pool
 			var first: Dictionary = pool.acquire(operation.first)
-			pool.release(first)
+			pool.release(first, true)
 			var second: Dictionary = pool.acquire(operation.second)
 			_observations.append(_plain(second))
-			pool.release(second)
+			pool.release(second, true)
 
 
 func _snapshot(model: RunSimulation) -> Dictionary:

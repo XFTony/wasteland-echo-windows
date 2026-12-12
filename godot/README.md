@@ -4,11 +4,11 @@
 
 ## 开始体验
 
-- 当前独立程序：`../output/card-layout-cleanup/windows/WastelandEcho.exe`，双击即可，不需要安装 Godot、Node.js 或浏览器。先正常退出正在游玩的旧版，再启动新版，避免两个窗口同时写入个人进度；旧包保留作回退。
+- 本次本地试玩包位于 `../output/weapon-relay/windows/WastelandEcho.exe`，可双击根目录的 `启动接力试玩版.cmd`。Git 仓库不含可执行文件。使用原生版已有存档，规则见[双武器接力](../docs/design/weapon-relay.md)、[信标补给](../docs/qa/echo-salvage-review.md)与[流派和交易站](../docs/design/build-paths-and-field-market.md)。
 - 源码开发：双击根目录的 `启动Godot开发版.cmd`，或用 Godot 4.7.2 打开本目录 `project.godot` 后按 F5。首次导入缓存由 Godot 创建，原生项目所需素材已入 Git。
 - 旧进度导入：双击根目录 `Godot存档导入与备份.cmd`。选择旧版导出的 JSON，先核对预览，再确认导入；新版原有进度会自动备份。工具不扫描、修改原版 WebView2 内部数据。
 
-WASD 或方向键移动，默认自动瞄准/射击；E 与交易站交互或回收塔台，T 开始/确认部署，Esc/P 暂停，数字键 1—4 选择升级。手柄左摇杆移动，A 交互/确认，B 返回，Y 部署，Menu 暂停，肩键切换界面焦点；实际设备手感仍待验收。
+WASD 或方向键移动，默认自动瞄准/射击；E 领取信标补给、请求撤离、进入交易站或回收塔台，T 开始/确认部署，Esc/P 暂停，数字键 1—4 选择升级。手柄左摇杆移动，A 交互/确认，B 返回，Y 部署，Menu 暂停，肩键切换界面焦点；实际设备手感仍待验收。
 
 原版 Canvas/Tauri 代码保留作对照与回退；原生版使用独立的 `WastelandEcho-Godot` 用户目录，不自动覆盖原版进度。
 
@@ -28,7 +28,6 @@ WASD 或方向键移动，默认自动瞄准/射击；E 与交易站交互或回
 
 ```powershell
 node scripts/godot/export-game.mjs
-node scripts/godot/export-combat-cases.mjs
 & 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot --editor --import
 & 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path godot --script scripts/tools/import_content.gd
 node scripts/godot/verify-native.mjs
@@ -38,7 +37,7 @@ node scripts/godot/verify-native.mjs
 
 Windows 模板固定为官方 4.7.2，下载归档及提取文件均核对 SHA256。首次准备使用 `scripts/godot/prepare-windows-templates.ps1 -ResumeDownload`；构建运行 `scripts/godot/build-windows.ps1`。模板、导入缓存、大包和完整截图不进 Git；构建记录来源提交、脏工作区、SHA256及许可文件，并核对版本一致性。
 
-旧版运行时不能覆盖其exe。本轮使用 `build-windows.ps1 -DestinationDirectory output/card-layout-cleanup/windows` 和 `verify-package.ps1 -PackagePath output/card-layout-cleanup/windows`。构建先导出到新临时目录，成功后复制并复算SHA，不再直接在运行中的程序路径上导出。完整多平台模板下载缓存已备份移出，两个固定SHA的Windows模板保留，构建不依赖下载原包。
+旧版运行时不能覆盖其exe。本轮使用 `build-windows.ps1 -DestinationDirectory output/weapon-relay/windows` 和 `verify-package.ps1 -PackagePath output/weapon-relay/windows`。构建先导出到新临时目录，成功后复制并复算SHA，不再直接在运行中的程序路径上导出。完整多平台模板下载缓存已备份移出，两个固定SHA的Windows模板保留，构建不依赖下载原包。
 
 构建后运行 `scripts/godot/verify-package.ps1`，自动核对干净源码记录、包的SHA、三地图、四地图图集、59张Catalog图片、69张本轮贴图、30音频和20武器。它使用隔离测试存储，带超时退出；不代替真实窗口/DPI/手柄/长局验收。本轮设计见 `../docs/design/fieldcraft-combat-art-plan.md`、核验边界见 `../docs/qa/fieldcraft-validation.md`。`install_fieldcraft_content.gd`用于首次安装本工作包，重复默认保留；`--apply-design`才显式重应用。原稿、提示词与裁切工具见 `../art/combat/fieldcraft-v2/README.md`。
 

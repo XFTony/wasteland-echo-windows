@@ -28,6 +28,7 @@ func _run() -> void:
 	var world := WorldView.new()
 	world.camera_position = Vector2(800, 1100)
 	world.zoom = 2
+	world.battle_screen = Rect2(0, 0, 2560, 1440)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_D
 	key.pressed = true

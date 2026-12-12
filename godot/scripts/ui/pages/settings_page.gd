@@ -1,152 +1,111 @@
 class_name SettingsPage
 extends RefCounted
-## Settings retain native focus, original values and transactional rebinding behavior.
+## Menu and pause use the same native controls and persistent settings.
 
-const LABELS: Array[String] = [
-	"向上移动", "向下移动", "向左移动", "向右移动", "射击", "暂停", "全屏",
-	"重新开始", "退出本局", "升级选项 1", "升级选项 2", "升级选项 3",
-	"升级选项 4", "交易／交互", "部署塔台",
+const TABS: Array[Array] = [
+	["general", "音频与画面"], ["assists", "战斗与手柄"], ["controls", "按键绑定"],
 ]
-const SETTINGS: Array[Array] = [
-	["music", "背景音乐", "range"], ["sfx", "战斗音效", "range"],
-	["uiScale", "界面缩放", "range"], ["autoAim", "自动瞄准", "toggle"],
-	["autoFire", "自动开火", "toggle"], ["screenShake", "屏幕抖动", "toggle"],
-	["flashes", "闪光强度", "toggle"], ["gamepadEnabled", "手柄输入", "toggle"],
-	["gamepadVibration", "手柄震动", "toggle"], ["gamepadDeadzone", "摇杆死区", "toggle"],
-	["showControlHints", "控制提示", "toggle"], ["showFps", "性能信息", "toggle"],
-	["introAnimation", "启动动画", "toggle"], ["replayStartup", "启动画面", "action"],
+const OPTIONS: Dictionary = {
+	"music": ["背景音乐", "range"], "sfx": ["战斗音效", "range"],
+	"uiScale": ["界面缩放", "range"], "showFps": ["性能信息", "switch"],
+	"screenShake": ["屏幕抖动", "cycle"], "flashes": ["闪光强度", "cycle"],
+	"introAnimation": ["启动动画", "switch"], "replayStartup": ["启动画面", "replay"],
+	"autoAim": ["自动瞄准", "switch"], "autoFire": ["自动开火", "switch"],
+	"showControlHints": ["控制提示", "switch"], "gamepadEnabled": ["手柄输入", "switch"],
+	"gamepadVibration": ["手柄震动", "switch"], "gamepadDeadzone": ["摇杆死区", "cycle"],
+	"moveUp": ["向上移动", "key"], "moveDown": ["向下移动", "key"],
+	"moveLeft": ["向左移动", "key"], "moveRight": ["向右移动", "key"],
+	"fire": ["射击", "key"], "pause": ["暂停", "key"], "fullscreen": ["全屏", "key"],
+	"restart": ["重新开始", "key"], "quit": ["退出本局", "key"],
+	"interact": ["交易／交互", "key"], "deployTurret": ["部署塔台", "key"],
+	"upgrade1": ["升级选项 1", "key"], "upgrade2": ["升级选项 2", "key"],
+	"upgrade3": ["升级选项 3", "key"], "upgrade4": ["升级选项 4", "key"],
+}
+const COLUMNS: Array = [
+	[
+		[["音频", ["music", "sfx"]], ["显示", ["uiScale", "showFps"]]],
+		[["战斗动效", ["screenShake", "flashes"]], ["启动", ["introAnimation", "replayStartup"]]],
+	],
+	[
+		[["战斗辅助", ["autoAim", "autoFire", "showControlHints"]]],
+		[["手柄", ["gamepadEnabled", "gamepadVibration", "gamepadDeadzone"]]],
+	],
+	[
+		[["移动与射击", ["moveUp", "moveDown", "moveLeft", "moveRight", "fire"]]],
+		[["战场操作", ["pause", "fullscreen", "interact", "deployTurret", "restart", "quit"]]],
+		[["升级选项", ["upgrade1", "upgrade2", "upgrade3", "upgrade4"]]],
+	],
 ]
-
-
-static func layout(view: MenuView) -> Dictionary:
-	var compact: bool = view.size.y < 600 or view.size.x < 900
-	var dimensions := Vector2(minf(1240, view.size.x - (16 if compact else 58)),
-		minf(760, view.size.y - (16 if compact else 42)))
-	var rect := Rect2((view.size - dimensions) / 2, dimensions)
-	var header: float = 50 if compact else 76
-	var controls: bool = view.session.settings_section == 1
-	var columns: int = 3 if controls else 2
-	var rows: int = 5 if controls else 7
-	var footer: float = 74 if compact else 92
-	if not controls:
-		footer = 86 if compact else 112
-	var top: float = rect.position.y + header + ((3 if compact else 8) if controls else 20)
-	var width: float = dimensions.x - ((18 if compact else 36) if controls else (24 if compact else 40))
-	var row_height: float = minf((42 if compact else 62) if controls else (52 if compact else 72),
-		(dimensions.y - header - footer - (0 if controls else 20)) / rows)
-	return {"rect": rect, "compact": compact, "controls": controls, "header": header,
-		"top": top, "columnW": width / columns, "rowH": row_height, "columns": columns,
-		"rows": rows, "footerY": rect.end.y - ((39 if compact else 52) if controls else (43 if compact else 54))}
 
 
 static func build(view: MenuView) -> void:
-	var data: Dictionary = layout(view)
+	var data: Dictionary = _layout(view)
 	view.page_data = data
-	var rect: Rect2 = data.rect
+	var frame: Rect2 = data.frame
+	var pad: float = data.pad
 	var compact: bool = data.compact
-	var tab_width: float = 88 if compact else 118
-	var tab_height: float = 30 if compact else 38
-	var tab_y: float = rect.position.y + (float(data.header) - tab_height) / 2
-	view.add_action_button("settingsSection:general", "常规与音频", Rect2(rect.end.x
-		- tab_width * 2 - (10 if compact else 18), tab_y, tab_width, tab_height))
-	view.add_action_button("settingsSection:controls", "按键绑定", Rect2(rect.end.x
-		- tab_width - (6 if compact else 12), tab_y, tab_width, tab_height))
-	var count: int = 15 if data.controls else SETTINGS.size()
-	for index: int in range(count):
-		var column: int = floori(float(index) / int(data.rows))
-		var row: int = index % int(data.rows)
-		var column_x: float = rect.position.x + ((9 if compact else 18) if data.controls
-			else (12 if compact else 20)) + column * float(data.columnW)
-		var row_y: float = float(data.top) + row * float(data.rowH)
-		if data.controls:
-			var id: String = SaveCodec.BINDING_ORDER[index]
-			var width: float = 52 if compact else 88
-			var height: float = maxf(28, minf(34 if compact else 42, float(data.rowH) - 10))
-			view.add_action_button("bind:" + id, "请按键" if view.session.pending_binding == id
-				else key_label(view.session.save_data.keyBindings[id]), Rect2(column_x
-				+ float(data.columnW) - width - (8 if compact else 14), row_y
-				+ (float(data.rowH) - height) / 2, width, height), true)
-			continue
-		var spec: Array = SETTINGS[index]
-		var key: String = spec[0]
-		var height: float = maxf(34, float(data.rowH) - 14) if compact else minf(46, float(data.rowH) - 16)
-		var button_y: float = row_y + (float(data.rowH) - height) / 2
-		var right: float = column_x + float(data.columnW) - (10 if compact else 18)
-		if spec[2] == "range":
-			var small: float = 32 if compact else 38
-			var value_width: float = 68 if compact else 92
-			view.add_action_button("adjust:" + key + ":-1", "−", Rect2(right - small * 2
-				- value_width - 8, button_y, small, height))
-			if key in ["music", "sfx"]:
-				view.add_action_button("toggle:" + key + "Muted", _value(view, key), Rect2(right
-					- small - value_width - 4, button_y, value_width, height), true)
-			view.add_action_button("adjust:" + key + ":1", "+", Rect2(right - small,
-				button_y, small, height))
-		else:
-			var width: float = 72 if compact else 100
-			var button: RadioButton = view.add_action_button("replayStartup" if spec[2] == "action" else "toggle:" + key,
-				_value(view, key), Rect2(right - width, button_y, width, height))
-			button.radio_toggle = button.caption in ["开", "关"]
-	var width: float = 148 if compact else 168
-	view.add_action_button("resetBindings" if data.controls else "fullscreen",
-		"恢复默认" if data.controls else "切换全屏  F", Rect2(view.size.x / 2
-		- (157 if compact else 180), data.footerY, width, 34 if compact else 42))
-	view.add_action_button("back", "返回营地", Rect2(view.size.x / 2 + (9 if compact else 12),
-		data.footerY, width, 34 if compact else 42))
+	var tab_top: float = float(data.top) - 51
+	var tab_w: float = minf(167, (frame.size.x - pad * 2 - 16) / TABS.size())
+	for index: int in range(TABS.size()):
+		var tab: Array = TABS[index]
+		view.add_action_button("settingsSection:" + str(tab[0]), tab[1],
+			Rect2(frame.position + Vector2(pad + index * (tab_w + 8), tab_top), Vector2(tab_w, 34)),
+			index == view.session.settings_section)
+	for group: Dictionary in data.groups:
+		for row: Dictionary in group.rows:
+			_build_row(view, row.id, row.rect, compact)
+	var y: float = frame.end.y - pad - 36
+	if view.session.settings_section != 1:
+		var controls: bool = view.session.settings_section == 2
+		view.add_action_button("resetBindings" if controls else "fullscreen", "恢复默认" if controls else "切换全屏",
+			Rect2(frame.end.x - pad - 277, y, 130, 36))
+	var button: RadioButton = view.add_action_button("back",
+		"返回暂停菜单" if view.session.screen == GameSession.Screen.PAUSED else "返回营地",
+		Rect2(frame.end.x - pad - 136, y, 136, 36), true)
+	button.caption_size = 14
 
 
 static func paint(view: MenuView) -> void:
 	var data: Dictionary = view.page_data
-	if not data.has("footerY"):
+	if not data.has("groups"):
 		return
-	var rect: Rect2 = data.rect
+	var frame: Rect2 = data.frame
+	var pad: float = data.pad
 	var compact: bool = data.compact
-	view.draw_rect(Rect2(rect.position, Vector2(minf(rect.size.x * 0.62, 500 if compact else 720),
-		data.header)), Color(0.051, 0.055, 0.047, 0.92))
-	RadioPaint.radio_mark(view, rect.position + Vector2(18 if compact else 28, 12 if compact else 18),
-		Color("76a39a"), 0.7 if compact else 0.95)
-	view.fonts.title(view, "桌面设置", rect.position + Vector2(58 if compact else 82,
-		float(data.header) / 2 + 2), 25 if compact else 38)
-	view.fonts.text(view, "音频、辅助瞄准、手柄与显示", rect.position
-		+ Vector2(210 if compact else 286, float(data.header) / 2 + 4), 11 if compact else 14,
-		RadioPaint.PAPER, "left", 700)
-	var count: int = 15 if data.controls else SETTINGS.size()
-	for index: int in range(count):
-		var column: int = floori(float(index) / int(data.rows))
-		var row: int = index % int(data.rows)
-		var x: float = rect.position.x + ((9 if compact else 18) if data.controls
-			else (12 if compact else 20)) + column * float(data.columnW)
-		var y: float = float(data.top) + row * float(data.rowH)
-		if data.controls:
-			RadioPaint.surface(view, Rect2(x + 2, y + 2, float(data.columnW) - 6,
-				float(data.rowH) - 4))
+	var in_run: bool = view.session.screen == GameSession.Screen.PAUSED
+	RadioPaint.surface(view, frame, false, true, false, Color("202923"))
+	draw_divider(view, frame.position + Vector2(pad, 11), frame.size.x - pad * 2, Color("977349"))
+	RadioPaint.radio_mark(view, frame.position + Vector2(pad, 25 if compact else 30), RadioPaint.COPPER, 0.82)
+	view.fonts.title(view, "设置", frame.position + Vector2(pad + 34, 36 if compact else 44), 30 if compact else 36)
+	if in_run:
+		view.fonts.text(view, "战斗已暂停", Vector2(frame.end.x - pad, frame.position.y + (38 if compact else 46)),
+			12, RadioPaint.GOLD, "right", 800)
+	elif view.session.settings_section == 1:
+		var connected: bool = not Input.get_connected_joypads().is_empty()
+		view.fonts.text(view, "手柄已连接" if connected else "未检测到手柄",
+			Vector2(frame.end.x - pad, frame.position.y + (38 if compact else 46)), 12,
+			Color("9bc7b0") if connected else RadioPaint.MUTED, "right", 800)
+	for group: Dictionary in data.groups:
+		var bounds: Rect2 = group.rect
+		RadioPaint.surface(view, bounds, false, false, false, Color("18211b"))
+		view.draw_rect(Rect2(bounds.position + Vector2(10, 9), Vector2(3, 17)), RadioPaint.COPPER)
+		view.fonts.text(view, group.title, bounds.position + Vector2(21, 17),
+			13 if compact else 15, RadioPaint.PAPER_LIGHT, "left", 900)
+		for row: Dictionary in group.rows:
+			_paint_row(view, row.id, row.rect, compact)
+	var footer_y: float = frame.end.y - pad - 45
+	draw_divider(view, Vector2(frame.position.x + pad, footer_y), frame.size.x - pad * 2, Color("564f3c"))
+	var message: String = view.session.message
+	if message.is_empty():
+		if view.session.settings_section == 2:
+			message = "选择一项后按下新键。冲突按键会交换，Esc 可取消。"
+		elif view.session.settings_section == 1 and in_run:
+			message = "手柄已连接" if not Input.get_connected_joypads().is_empty() else "未检测到手柄"
 		else:
-			view.draw_rect(Rect2(x, y - 5, float(data.columnW) - 10, float(data.rowH)),
-				Color(0.122, 0.137, 0.102, 0.95))
-			view.draw_rect(Rect2(x + 8, y + float(data.rowH) - 4, float(data.columnW) - 26, 1), Color("393d2b"))
-		var label: String = LABELS[index] if data.controls else SETTINGS[index][1]
-		view.fonts.fit(view, label, Vector2(x + ((8 if compact else 14) if data.controls
-			else (12 if compact else 18)), y + float(data.rowH) / 2),
-			(10 if compact else 13) if data.controls else (13 if compact else 16),
-			float(data.columnW) - ((66 if compact else 116) if data.controls else (102 if compact else 148)),
-			RadioPaint.PAPER, "left", 800, 8 if data.controls else 11)
-		if not data.controls and SETTINGS[index][0] == "uiScale":
-			var height: float = maxf(34, float(data.rowH) - 14) if compact else minf(46, float(data.rowH) - 16)
-			var value_width: float = 68 if compact else 92
-			var small: float = 32 if compact else 38
-			var right: float = x + float(data.columnW) - (10 if compact else 18)
-			RadioPaint.surface(view, Rect2(right - small - value_width - 4,
-				y + (float(data.rowH) - height) / 2, value_width, height))
-			view.fonts.text(view, _value(view, "uiScale"), Vector2(x + float(data.columnW)
-				- (80 if compact else 110), y + float(data.rowH) / 2), 11 if compact else 13,
-				RadioPaint.PAPER, "center", 800)
-	var message: String = view.session.message if not view.session.message.is_empty() else (
-		"点击一项后按下新按键；冲突按键会自动交换，方向键保留给菜单导航" if data.controls
-		else ("手柄已连接" if not Input.get_connected_joypads().is_empty() else "未检测到手柄") + " · v1.5.0-alpha.1 · 进度保存在本机"
-	)
-	view.fonts.fit(view, message, Vector2(view.size.x / 2, float(data.footerY)
-		- (9 if compact else 16)), 9 if compact else 11, rect.size.x - 40,
-		RadioPaint.MUTED, "center", 700, 8)
+			message = "设置自动保存" if not in_run else "改动即时生效"
+	var reserved: float = 154 if view.session.settings_section == 1 else 297
+	view.fonts.fit_ellipsized(view, message, Vector2(frame.position.x + pad, footer_y + 27),
+		12 if compact else 13, frame.size.x - pad * 2 - reserved, RadioPaint.MUTED, 700)
 
 
 static func key_label(code: String) -> String:
@@ -161,6 +120,111 @@ static func key_label(code: String) -> String:
 	if code.begins_with("Digit"):
 		return code.trim_prefix("Digit")
 	return code
+
+
+static func _layout(view: MenuView) -> Dictionary:
+	var compact: bool = view.size.y < 620 or view.size.x < 980
+	var short: bool = view.size.y < 480
+	var limit: float = [552.0, 447.0, 550.0][view.session.settings_section]
+	var available_h: float = view.size.y - (16 if short else 32 if compact else 64)
+	var dimensions := Vector2(minf(1096, view.size.x - (34 if compact else 88)),
+		minf(limit, available_h))
+	var frame := Rect2(Vector2((view.size.x - dimensions.x) / 2,
+		(view.size.y - minf(552, available_h)) / 2), dimensions)
+	var pad: float = 17 if compact else 26
+	var gap: float = 12 if compact else 18
+	var columns: Array = COLUMNS[view.session.settings_section]
+	var column_w: float = (dimensions.x - pad * 2 - gap * (columns.size() - 1)) / columns.size()
+	var top: float = 104 if short else 119 if compact else 137
+	var content_h: float = dimensions.y - top - pad - 56
+	var header_h: float = 25 if short else 31
+	var group_gap: float = 6 if short else 12
+	var bounds: Array[Dictionary] = []
+	var row_h: float = 54
+	for groups: Array in columns:
+		var row_count: int = 0
+		for group: Array in groups:
+			row_count += group[1].size()
+		row_h = minf(row_h, (content_h - groups.size() * (header_h + 6) - (groups.size() - 1) * group_gap) / row_count)
+	for column: int in range(columns.size()):
+		var groups: Array = columns[column]
+		var point: Vector2 = frame.position + Vector2(pad + column * (column_w + gap), top)
+		for group: Array in groups:
+			var keys: Array = group[1]
+			var rect := Rect2(point, Vector2(column_w, header_h + keys.size() * row_h + 6))
+			var rows: Array[Dictionary] = []
+			for index: int in range(keys.size()):
+				rows.append({"id": keys[index], "rect": Rect2(point + Vector2(8, header_h + index * row_h),
+					Vector2(column_w - 16, row_h))})
+			bounds.append({"title": group[0], "rect": rect, "rows": rows})
+			point.y = rect.end.y + group_gap
+	return {"frame": frame, "pad": pad, "compact": compact, "groups": bounds, "top": top}
+
+
+static func _build_row(view: MenuView, key: String, rect: Rect2, compact: bool) -> void:
+	var kind: String = OPTIONS[key][1]
+	var height: float = minf(35 if compact else 38, rect.size.y - 4)
+	var y: float = rect.get_center().y - height / 2
+	var right: float = rect.end.x - 5
+	if kind == "range":
+		var small: float = 34 if compact else 38
+		var value_w: float = 67 if compact else 76
+		var x: float = right - small * 2 - value_w - 8
+		view.add_action_button("adjust:" + key + ":-1", "−", Rect2(x, y, small, height))
+		if key in ["music", "sfx"]:
+			var mute: RadioButton = view.add_action_button("toggle:" + key + "Muted", _value(view, key),
+				Rect2(right - small - value_w - 4, y, value_w, height))
+			mute.tooltip_text = "点击静音或恢复声音"
+		view.add_action_button("adjust:" + key + ":1", "+", Rect2(right - small, y, small, height))
+		return
+	var width: float = 76 if compact else 103
+	if kind == "key":
+		var editing: bool = view.session.pending_binding == key
+		var caption: String = "请按键" if editing else key_label(view.session.save_data.keyBindings[key])
+		view.add_action_button("bind:" + key, caption, Rect2(right - width, y, width, height), editing)
+		return
+	var button: RadioButton = view.add_action_button("replayStartup" if kind == "replay" else "toggle:" + key,
+		_value(view, key), Rect2(right - width, y, width, height))
+	button.radio_toggle = kind == "switch"
+	if kind == "cycle":
+		button.caption += "  ›"
+	button.disabled = kind == "replay" and view.session.screen == GameSession.Screen.PAUSED
+	if button.disabled:
+		button.caption = "营地可用"
+
+
+static func _paint_row(view: MenuView, key: String, rect: Rect2, compact: bool) -> void:
+	var spec: Array = OPTIONS[key]
+	var kind: String = spec[1]
+	var point := Vector2(rect.position.x + 8, rect.get_center().y)
+	draw_divider(view, rect.position + Vector2(0, 1), rect.size.x, Color("3b4436"))
+	var width: float = rect.size.x - (170 if kind == "range" else 111)
+	var font_size: int = 13 if compact else 15
+	view.fonts.fit_ellipsized(view, spec[0], point, font_size, width, RadioPaint.PAPER, 800)
+	if kind != "range":
+		return
+	var field_width: float = 67 if compact else 76
+	var small: float = 34 if compact else 38
+	var height: float = minf(35 if compact else 38, rect.size.y - 4)
+	var right: float = rect.end.x - 5
+	var cell := Rect2(right - small - field_width - 4, point.y - height / 2, field_width, height)
+	if key == "uiScale":
+		RadioPaint.surface(view, cell, false, false, false, Color("222920"))
+		view.fonts.text(view, _value(view, key), cell.get_center(), 13, RadioPaint.PAPER, "center", 800)
+	var raw: float = float(view.session.save_data.settings[key])
+	var level: float = (raw - 0.8) / 0.4 if key == "uiScale" else raw
+	if view.session.save_data.settings.get(key + "Muted", false):
+		level = 0
+	var meter_end: float = cell.position.x - small - 15
+	var meter_w: float = minf(110, meter_end - point.x - (90 if compact else 110))
+	if meter_w >= 24:
+		var meter_x: float = meter_end - meter_w
+		view.draw_rect(Rect2(meter_x, point.y - 2, meter_w, 4), Color("3d4336"))
+		view.draw_rect(Rect2(meter_x, point.y - 2, meter_w * clampf(level, 0, 1), 4), RadioPaint.COPPER)
+
+
+static func draw_divider(view: CanvasItem, point: Vector2, width: float, color: Color) -> void:
+	view.draw_line(point, point + Vector2(width, 0), color)
 
 
 static func _value(view: MenuView, key: String) -> String:

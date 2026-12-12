@@ -182,6 +182,7 @@ func _test_burning() -> void:
 	StatusWeaponRules.on_hit(_model, enemy, {"owner": "player", "weaponId": "ember_sprayer"}, 3)
 	_check(absf(float(enemy.burnDamage) - 3.45) < 0.0001, "damage upgrades also affect burn power")
 	_model.enemy_pool.release(enemy)
+	_model.compact_entities()
 	var reused: Dictionary = _target(600, 500)
 	_check(not reused.has("burnUntil") and not reused.has("burnDamage") and not reused.has("burnWeapon"), "pooled enemy clears every burn owner and timer")
 	_fresh("ember_sprayer")
@@ -220,10 +221,10 @@ func _test_chain() -> void:
 	_check(float(first.hp) < 1000 and float(second.hp) == 1000, "chain cannot jump through a wall")
 	var pooled: Dictionary = _model.projectile_pool.acquire({"arcTriggered": true})
 	pooled.arcTriggered = true
-	_model.projectile_pool.release(pooled)
+	_model.projectile_pool.release(pooled, true)
 	var fresh: Dictionary = _model.projectile_pool.acquire()
 	_check(not fresh.has("arcTriggered"), "ordinary reused projectile has no prior chain trigger flag")
-	_model.projectile_pool.release(fresh)
+	_model.projectile_pool.release(fresh, true)
 
 
 func _test_melee() -> void:

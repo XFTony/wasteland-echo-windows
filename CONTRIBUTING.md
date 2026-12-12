@@ -15,7 +15,6 @@ npm.cmd ci
 npm.cmd run check
 node scripts/maintenance/check-doc-entrypoints.mjs
 node scripts/godot/export-game.mjs
-node scripts/godot/export-combat-cases.mjs
 & $env:GODOT_PATH --headless --path godot --editor --import
 node scripts/godot/verify-native.mjs
 ```

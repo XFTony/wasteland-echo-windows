@@ -23,6 +23,12 @@ Windows · 精细像素 · 俯视角生存射击
 
 > **当前为 Godot 原生开发预览，内部版本 `1.5.0-alpha.1`。** `main` 是当前源码入口；还没有公开的 Windows Release。实体手柄、低配电脑、系统显示缩放与长局性能仍待实机验收。[已验证范围与待办](godot/migration_status.json)
 
+## 双武器接力
+
+第 8 秒选择副武器。默认按 V 换装，满能触发组合技，左 Shift 消耗 30 点能量闪避。部署页可以切换委托或返回经典生存。[接力规则、15 款作品调研和 24 局对照](docs/design/weapon-relay.md)
+
+![原生副武器配发界面](docs/screenshots/current/relay-draft.png)
+
 ## 一局里会发生什么
 
 **进入地图 → 走位生存 → 拾取经验与金币 → 装配改件 → 返回交易站 → 强化武器／部署塔台 → 迎接更强的敌潮**
@@ -33,6 +39,7 @@ Windows · 精细像素 · 俯视角生存射击
 | 武器选择 | 20件武器：14件远程、6件近战，包含弹丸、电链、火焰、剑气与范围重击 |
 | 战地改造 | 42项升级，按武器与解锁条件提供候选；卡面显示实际属性变化 |
 | 地图交互 | 交易站、补给箱、爆炸桶、掩体与可部署塔台 |
+| 战地信标 | 42 秒后守圈校准，选择全域回收或应急支援。2 分 30 秒后可主动撤离，也可继续生存 |
 | 视听表现 | 分层人物持握、独立武器反馈、敌人受击倒地、主题音乐与分类音效 |
 
 ## 实机画面
@@ -46,6 +53,12 @@ Windows · 精细像素 · 俯视角生存射击
 **战地改造 · 实体卡面与独立改件插图**
 
 ![升级四选一界面，展示不同材质卡框、居中插图与卡内悬停标记](docs/screenshots/current/upgrade-cards.png)
+
+**战地补给 · 两条可选路线**
+
+![支援箱实窗预览](docs/screenshots/current/field-supply.png)
+
+校准后靠近任一箱子，按 E 或点击右下角确认。回收箱收取全图散落的经验和拾荒币，支援箱补血并提供塔台。两者只能领取一次，也可跳过。[完整玩法、同类调研与性能记录](docs/qa/echo-salvage-review.md)
 
 ## 开始体验
 
@@ -65,7 +78,7 @@ cd wasteland-echo-windows
 <details>
 <summary>本机已有的 Windows 内部试玩包</summary>
 
-当前已验证包位于 `output/card-layout-cleanup/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击启动。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
+当前流派与交易站试玩包位于 `output/builds-market/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动流派试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
 
 Windows 安装器、便携包及校验值待发布验收后统一放入 [Releases](https://github.com/XFTony/wasteland-echo-windows/releases)。源码 ZIP 不是可直接运行的游戏安装包。
 

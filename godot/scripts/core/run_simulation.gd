@@ -4,6 +4,8 @@ extends RefCounted
 
 signal state_changed
 
+enum Interaction { NONE, DEPLOY, EXTRACT, SALVAGE, SUPPORT, TRADE, RECOVER }
+
 var catalog: GameCatalog
 var save: Dictionary
 var run: Dictionary = {}
@@ -28,6 +30,7 @@ var maximum_enemy_radius: float = 1.0
 var navigations: Dictionary = {}
 var navigation_clearance: Dictionary = {}
 var spawner_enabled: bool = true
+var build_paths_enabled: bool = true
 var mechanics: MechanicSystem = MechanicSystem.new()
 var combat: CombatSystem = CombatSystem.new()
 var weapons: WeaponActions = WeaponActions.new()
@@ -38,13 +41,19 @@ var arsenal: Arsenal = Arsenal.new()
 var bosses: BossSystem = BossSystem.new()
 var upgrades: UpgradeDraftSystem = UpgradeDraftSystem.new()
 var progression: ProgressionSystem = ProgressionSystem.new()
+var relay := WeaponRelay.new()
+var field_operation: FieldOperation = FieldOperation.new()
 var _events: Array[Dictionary] = []
 var _drained: Array[Dictionary] = []
 var _base_navigation: Dictionary = {}
 var _base_navigation_key: String = ""
 var _base_signature: String = ""
+var _pressure_time: float = -1
+var _pressure: Dictionary = {}
 var _navigation_cell: int = -1
 var _navigation_cooldown: float = 0.0
+var _pending_flows: Array[FlowNavigation] = []
+var _flow_target: Vector2 = Vector2.ZERO
 var _player_obstacles: Array = []
 var _query_seen: Dictionary = {}
 var _target_candidates: Array = []
@@ -80,6 +89,7 @@ func _init(content: GameCatalog, save_data: Dictionary) -> void:
 
 
 func start_run(options: Dictionary = {}) -> void:
+	build_paths_enabled = bool(options.get("buildPaths", true))
 	release_entities()
 	catalog.clear_runtime_cache()
 	var seed_value: int = int(options.get("seed", floori(Time.get_unix_time_from_system() * 1000)))
@@ -139,9 +149,14 @@ func start_run(options: Dictionary = {}) -> void:
 			run.equipmentIds.append(id)
 			run.equipmentLoadout[slot] = equipment
 	arsenal.apply_mastery(self, weapon_id)
+	if build_paths_enabled:
+		arsenal.add_investment(self, weapon_id, 12)
 	run.tutorial = {"active": bool(options.get("tutorial", not save.tutorialCompleted and not save.tutorialSkipped)),
 		"completed": false, "stepIndex": 0, "progress": 0.0}
 	setup_navigation()
+	field_operation.configure(self, bool(options.get("fieldOperation", false)))
+	relay = WeaponRelay.new()
+	relay.configure(self, str(options.get("contract", "classic")))
 	set_screen(GameSession.Screen.RUNNING)
 	var radio: Dictionary = catalog.metadata.survival.maps.get(map_id,
 		catalog.metadata.survival.maps.echo_district) if run.endless else stage
@@ -154,14 +169,26 @@ func start_run(options: Dictionary = {}) -> void:
 	rebuild_enemy_grid()
 
 
+## Read-only within a fixed step. Spawn, rewards and the market use the same time sample.
+func pressure() -> Dictionary:
+	if _pressure_time != float(run.elapsed) or _pressure.is_empty():
+		_pressure_time = run.elapsed
+		_pressure = SurvivalRules.pressure(_pressure_time)
+	return _pressure
+
+
 func tick(delta: float) -> void:
 	if screen != GameSession.Screen.RUNNING or run.is_empty():
+		return
+	# Resolve overflow XP before advancing the clock or letting enemies act.
+	if float(run.player.xp) >= float(run.player.xpNext):
+		check_level_up()
 		return
 	var step: float = clampf(delta, 0, 0.05)
 	var player: Dictionary = run.player
 	run.elapsed += step
 	if run.endless:
-		run.threatLevel = SurvivalRules.pressure(run.elapsed).level
+		run.threatLevel = pressure().level
 	player.noHitTime += step
 	run.maxNoHitTime = maxf(float(run.maxNoHitTime), float(player.noHitTime))
 	player.invulnerable = maxf(0, float(player.invulnerable) - step)
@@ -170,6 +197,10 @@ func tick(delta: float) -> void:
 	progress_tutorial("deployment", step)
 	if float(player.regenPerSecond) > 0 and float(player.noHitTime) >= 4:
 		player.hp = minf(float(player.maxHp), float(player.hp) + float(player.regenPerSecond) * step)
+	relay.tick(self, step)
+	if screen != GameSession.Screen.RUNNING:
+		compact_entities()
+		return
 	_update_player(step)
 	weapons.update(self, step)
 	if pow(float(run.input.moveX), 2) + pow(float(run.input.moveY), 2) > 0.04:
@@ -188,9 +219,15 @@ func tick(delta: float) -> void:
 		return
 	structures.update(self, step)
 	combat.update_projectiles(self, step)
+	if screen != GameSession.Screen.RUNNING:
+		compact_entities()
+		return
 	combat.update_interactives(self, step)
 	combat.update_pickups(self, step)
 	compact_entities()
+	if screen == GameSession.Screen.RUNNING:
+		field_operation.update(self, step)
+		relay.check_draft(self)
 	if not run.endless and float(run.elapsed) >= float(run.duration):
 		if run.rule == "survive" or float(run.extraction.hold) >= float(run.extraction.required):
 			finish_run("win")
@@ -257,6 +294,7 @@ func release_entities() -> void:
 		pickup_pool.release(item)
 	for collection: Array in [projectiles, enemy_shots, enemies, pickups]:
 		collection.clear()
+	_recycle_released()
 	combat.reset_pool_cursors()
 
 
@@ -268,6 +306,46 @@ func compact_entities() -> void:
 				collection[write] = item
 				write += 1
 		collection.resize(write)
+	_recycle_released()
+
+
+func _recycle_released() -> void:
+	enemy_pool.recycle_released()
+	projectile_pool.recycle_released()
+	pickup_pool.recycle_released()
+
+
+func interaction() -> Interaction:
+	if screen != GameSession.Screen.RUNNING:
+		return Interaction.NONE
+	if run.placement != null:
+		return Interaction.DEPLOY
+	if field_operation.can_extract(self):
+		return Interaction.EXTRACT
+	match field_operation.nearby_cache(self):
+		FieldOperation.Cache.SALVAGE:
+			return Interaction.SALVAGE
+		FieldOperation.Cache.SUPPORT:
+			return Interaction.SUPPORT
+	if not field_market.nearest(self).is_empty():
+		return Interaction.TRADE
+	if not structures.nearest_recoverable(self).is_empty():
+		return Interaction.RECOVER
+	return Interaction.NONE
+
+
+func interact() -> void:
+	match interaction():
+		Interaction.DEPLOY:
+			structures.confirm(self)
+		Interaction.EXTRACT:
+			field_operation.begin_extraction(self)
+		Interaction.SALVAGE, Interaction.SUPPORT:
+			field_operation.claim(self)
+		Interaction.TRADE:
+			field_market.open(self)
+		Interaction.RECOVER:
+			structures.recover(self)
 
 
 func rebuild_obstacle_grid() -> void:
@@ -314,14 +392,18 @@ func update_navigation(delta: float, force: bool = false) -> void:
 	_navigation_cooldown = maxf(0, _navigation_cooldown - delta)
 	var small: FlowNavigation = navigations.small
 	var cell: int = small.world_index(run.player.x, run.player.y)
-	if not force and (cell == _navigation_cell or _navigation_cooldown > 0):
-		return
-	var rebuilt: bool = false
-	for navigation: FlowNavigation in navigations.values():
-		rebuilt = navigation.rebuild(run.player.x, run.player.y) or rebuilt
-	if rebuilt:
+	if force or (_pending_flows.is_empty() and cell != _navigation_cell and _navigation_cooldown <= 0):
 		_navigation_cell = cell
 		_navigation_cooldown = 0.35
+		_flow_target = Vector2(run.player.x, run.player.y)
+		_pending_flows.assign([navigations.medium, small, navigations.large])
+	# Geometry changes must invalidate every size immediately. Motion tolerates two ticks of lag.
+	while not _pending_flows.is_empty():
+		var flow: FlowNavigation = _pending_flows.pop_front()
+		if flow.target_index != flow.nearest_walkable(_flow_target.x, _flow_target.y):
+			flow.rebuild(_flow_target.x, _flow_target.y)
+		if not force:
+			break
 
 
 func navigation_for_enemy(enemy: Dictionary) -> FlowNavigation:
@@ -393,6 +475,7 @@ func finish_run(result: String) -> void:
 		return
 	structures.cancel(self)
 	run.result = result
+	relay.settle(self)
 	progression.settle(self, result)
 	set_screen(GameSession.Screen.RESULT_WIN if result == "win" else GameSession.Screen.RESULT_LOSE)
 	push_event("result", {"result": result, "earned": run.settlement.earned,
@@ -433,6 +516,15 @@ func _selection(options: Dictionary, kind: String, category: String) -> String:
 	return requested if catalog.find(category, requested) != null else str(save["selected" + kind])
 
 
+func _move_player(player: Dictionary, dx: float, dy: float) -> void:
+	var edge: float = float(player.radius) + 24
+	player.x = clampf(float(player.x) + dx, edge, world_size - edge)
+	player.y = clampf(float(player.y) + dy, edge, world_size - edge)
+	obstacle_grid.query_unique(player.x, player.y, player.radius, _player_obstacles, _query_seen)
+	for obstacle: Dictionary in _player_obstacles:
+		GeometryRules.circle_rect_push_out(player, obstacle)
+
+
 func _update_player(delta: float) -> void:
 	var player: Dictionary = run.player
 	var input: Dictionary = run.input
@@ -443,13 +535,14 @@ func _update_player(delta: float) -> void:
 		var length: float = sqrt(squared)
 		x /= length
 		y /= length
-	player.x = clampf(float(player.x) + x * float(player.speed) * delta,
-		float(player.radius) + 24, world_size - float(player.radius) - 24)
-	player.y = clampf(float(player.y) + y * float(player.speed) * delta,
-		float(player.radius) + 24, world_size - float(player.radius) - 24)
-	obstacle_grid.query_unique(player.x, player.y, player.radius, _player_obstacles, _query_seen)
-	for obstacle: Dictionary in _player_obstacles:
-		GeometryRules.circle_rect_push_out(player, obstacle)
+	if float(run.elapsed) <= relay.dash_until + 0.000001:
+		# A long step could cross thin walls. Sweep in increments below the player radius.
+		var distance: float = WeaponRelay.DASH_SPEED * delta
+		var steps: int = maxi(1, ceili(distance / 5.0))
+		for i: int in range(steps):
+			_move_player(player, relay.dash_direction.x * distance / steps, relay.dash_direction.y * distance / steps)
+	else:
+		_move_player(player, x * float(player.speed) * delta, y * float(player.speed) * delta)
 	if run.attack != null:
 		player.lastAimX = run.attack.aimX
 		player.lastAimY = run.attack.aimY

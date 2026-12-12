@@ -5,6 +5,8 @@
 *.yaml text eol=lf
 *.mjs text eol=lf
 godot/*.json text eol=lf
+**/OFL-Fusion-Pixel-Font-1.1.txt text eol=lf
+godot/assets/world/props/*.svg text eol=lf
 *.png binary
 *.webp binary
 *.ico binary

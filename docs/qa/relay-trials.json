@@ -1,0 +1,331 @@
+[
+  {
+    "chips": [],
+    "kills": 106.0,
+    "level": 6.0,
+    "map": "echo_district",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 727,
+    "time": 59.83
+  },
+  {
+    "chips": [
+      "lock",
+      "scavenge"
+    ],
+    "kills": 185.0,
+    "level": 10.0,
+    "map": "echo_district",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "ep",
+    "releases": 14,
+    "seed": 727,
+    "time": 79.17
+  },
+  {
+    "chips": [],
+    "kills": 146.0,
+    "level": 6.0,
+    "map": "echo_district",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 913,
+    "time": 73.48
+  },
+  {
+    "chips": [
+      "static",
+      "echo",
+      "sprint"
+    ],
+    "kills": 354.0,
+    "level": 8.0,
+    "map": "echo_district",
+    "mode": "standard",
+    "outcome": null,
+    "pair": "ep",
+    "releases": 21,
+    "seed": 913,
+    "time": 120.0
+  },
+  {
+    "chips": [],
+    "kills": 146.0,
+    "level": 7.0,
+    "map": "echo_district",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 728,
+    "time": 69.07
+  },
+  {
+    "chips": [
+      "glass",
+      "scavenge",
+      "static"
+    ],
+    "kills": 214.0,
+    "level": 11.0,
+    "map": "echo_district",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "mp",
+    "releases": 11,
+    "seed": 728,
+    "time": 84.55
+  },
+  {
+    "chips": [],
+    "kills": 167.0,
+    "level": 7.0,
+    "map": "echo_district",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 729,
+    "time": 76.47
+  },
+  {
+    "chips": [
+      "cool",
+      "glass",
+      "guard"
+    ],
+    "kills": 340.0,
+    "level": 9.0,
+    "map": "echo_district",
+    "mode": "standard",
+    "outcome": null,
+    "pair": "pp",
+    "releases": 17,
+    "seed": 729,
+    "time": 120.0
+  },
+  {
+    "chips": [],
+    "kills": 114.0,
+    "level": 6.0,
+    "map": "freight_nexus",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 727,
+    "time": 59.98
+  },
+  {
+    "chips": [
+      "lock",
+      "scavenge"
+    ],
+    "kills": 151.0,
+    "level": 9.0,
+    "map": "freight_nexus",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "ep",
+    "releases": 12,
+    "seed": 727,
+    "time": 70.98
+  },
+  {
+    "chips": [],
+    "kills": 112.0,
+    "level": 6.0,
+    "map": "freight_nexus",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 913,
+    "time": 63.38
+  },
+  {
+    "chips": [
+      "static",
+      "echo",
+      "sprint"
+    ],
+    "kills": 232.0,
+    "level": 7.0,
+    "map": "freight_nexus",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "ep",
+    "releases": 14,
+    "seed": 913,
+    "time": 94.07
+  },
+  {
+    "chips": [],
+    "kills": 89.0,
+    "level": 5.0,
+    "map": "freight_nexus",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 728,
+    "time": 60.5
+  },
+  {
+    "chips": [
+      "glass",
+      "scavenge"
+    ],
+    "kills": 159.0,
+    "level": 9.0,
+    "map": "freight_nexus",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "mp",
+    "releases": 9,
+    "seed": 728,
+    "time": 74.08
+  },
+  {
+    "chips": [],
+    "kills": 113.0,
+    "level": 6.0,
+    "map": "freight_nexus",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 729,
+    "time": 64.25
+  },
+  {
+    "chips": [
+      "cool",
+      "glass",
+      "guard"
+    ],
+    "kills": 324.0,
+    "level": 7.0,
+    "map": "freight_nexus",
+    "mode": "standard",
+    "outcome": null,
+    "pair": "pp",
+    "releases": 17,
+    "seed": 729,
+    "time": 120.0
+  },
+  {
+    "chips": [],
+    "kills": 68.0,
+    "level": 4.0,
+    "map": "red_basin",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 727,
+    "time": 48.17
+  },
+  {
+    "chips": [
+      "lock",
+      "scavenge"
+    ],
+    "kills": 114.0,
+    "level": 8.0,
+    "map": "red_basin",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "ep",
+    "releases": 9,
+    "seed": 727,
+    "time": 59.25
+  },
+  {
+    "chips": [],
+    "kills": 64.0,
+    "level": 4.0,
+    "map": "red_basin",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 913,
+    "time": 44.7
+  },
+  {
+    "chips": [
+      "static",
+      "echo"
+    ],
+    "kills": 76.0,
+    "level": 4.0,
+    "map": "red_basin",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "ep",
+    "releases": 6,
+    "seed": 913,
+    "time": 49.75
+  },
+  {
+    "chips": [],
+    "kills": 91.0,
+    "level": 5.0,
+    "map": "red_basin",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 728,
+    "time": 56.18
+  },
+  {
+    "chips": [
+      "glass",
+      "scavenge"
+    ],
+    "kills": 81.0,
+    "level": 5.0,
+    "map": "red_basin",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "mp",
+    "releases": 5,
+    "seed": 728,
+    "time": 49.12
+  },
+  {
+    "chips": [],
+    "kills": 60.0,
+    "level": 4.0,
+    "map": "red_basin",
+    "mode": "classic",
+    "outcome": "lose",
+    "pair": "",
+    "releases": 0,
+    "seed": 729,
+    "time": 42.93
+  },
+  {
+    "chips": [
+      "cool",
+      "glass"
+    ],
+    "kills": 175.0,
+    "level": 7.0,
+    "map": "red_basin",
+    "mode": "standard",
+    "outcome": "lose",
+    "pair": "pp",
+    "releases": 9,
+    "seed": 729,
+    "time": 75.63
+  }
+]

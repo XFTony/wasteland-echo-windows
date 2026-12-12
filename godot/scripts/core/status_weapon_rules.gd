@@ -7,19 +7,20 @@ static func on_hit(model: RunSimulation, enemy: Dictionary, source: Dictionary, 
 	if source.get("owner") not in ["player", "melee"] or source.get("weaponId") == null:
 		return
 	var weapon: Dictionary = model.catalog.parameters("weapons", str(source.weaponId))
+	var charged: bool = bool(source.get("buildTrail", false))
 	if float(weapon.get("burnDuration", 0)) > 0 and float(enemy.hp) > 0:
 		var active: bool = float(enemy.get("burnUntil", 0)) > float(model.run.elapsed)
 		if not active:
 			enemy["burnNext"] = float(model.run.elapsed) + float(weapon.burnInterval)
 			enemy["burnDamage"] = 0.0
-		enemy["burnUntil"] = float(model.run.elapsed) + float(weapon.burnDuration)
+		enemy["burnUntil"] = float(model.run.elapsed) + float(weapon.burnDuration) + (0.4 if charged else 0.0)
 		var power: float = float(weapon.burnDamage) * float(model.run.player.damageMultiplier) * float(EconomyRules.weapon_modifiers(model.run).damage)
 		enemy["burnDamage"] = maxf(float(enemy.burnDamage), power)
 		enemy["burnWeapon"] = str(weapon.id)
 		enemy["burnInterval"] = float(weapon.burnInterval)
 	if int(weapon.get("chainJumps", 0)) > 0 and not bool(source.get("arcTriggered", false)):
 		source["arcTriggered"] = true
-		_chain(model, enemy, weapon, amount)
+		_chain(model, enemy, weapon, amount, int(weapon.chainJumps) + int(charged))
 
 
 static func tick(model: RunSimulation, enemy: Dictionary) -> void:
@@ -39,11 +40,11 @@ static func tick(model: RunSimulation, enemy: Dictionary) -> void:
 			enemy.erase(key)
 
 
-static func _chain(model: RunSimulation, initial: Dictionary, weapon: Dictionary, amount: float) -> void:
+static func _chain(model: RunSimulation, initial: Dictionary, weapon: Dictionary, amount: float, jumps: int) -> void:
 	var seen: Dictionary = {initial.id: true}
 	var point := Vector2(initial.x, initial.y)
 	var damage: float = amount
-	for index: int in range(mini(4, int(weapon.chainJumps))):
+	for index: int in range(mini(4, jumps)):
 		var target: Dictionary = {}
 		var distance: float = float(weapon.chainRange) * float(weapon.chainRange)
 		for candidate: Dictionary in model.enemies:

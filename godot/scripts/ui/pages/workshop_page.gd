@@ -51,12 +51,16 @@ static func paint(view: MenuView) -> void:
 		UpgradeGlyph.paint(view, view.session.catalog, id, Vector2(rect.position.x + 43, y + 6), 34)
 		view.fonts.text(view, upgrade.name, Vector2(rect.position.x + 71, y), 15, RadioPaint.PAPER_LIGHT, "left", 800)
 		view.fonts.fit(view, WorkshopRules.detail(upgrade), Vector2(rect.position.x + 71, y + 21), 12, rect.size.x - 260, RadioPaint.MUTED, "left", 600, 10)
+		var path: String = BuildPaths.for_card(id)
 		var unlocked: bool = WorkshopRules.unlocked(upgrade, view.session.save_data)
 		var label: String = "已解锁" if unlocked else "完成第%d轮解锁" % int(upgrade.get("unlockWave", 0))
 		if bool(upgrade.get("requires", {}).get("masteryUnlock", false)) and id not in view.session.save_data.unlockedEvolutions:
 			label = "需要精通蓝图"
 		view.fonts.text(view, label, Vector2(rect.end.x - 24, y), 12, RadioPaint.GOLD if unlocked else RadioPaint.MUTED, "right", 800)
-		view.fonts.fit(view, "适用：" + WorkshopRules.applicability(upgrade, view.session.catalog), Vector2(rect.end.x - 24, y + 21), 11, 200, RadioPaint.MUTED, "right", 500, 10)
+		var applicability: String = "适用：" + WorkshopRules.applicability(upgrade, view.session.catalog)
+		if not path.is_empty():
+			applicability = str(BuildPaths.PATHS[path].label) + " · " + applicability
+		view.fonts.fit(view, applicability, Vector2(rect.end.x - 24, y + 21), 11, 200, RadioPaint.MUTED, "right", 500, 10)
 	view.fonts.text(view, "%d/%d" % [view.session.workshop_page + 1, ceili(float(ids.size()) / capacity)], Vector2(rect.get_center().x, rect.end.y - 27), 12, RadioPaint.PAPER)
 
 
@@ -110,6 +114,9 @@ static func paint_run(view: BattleView, page: int) -> void:
 		var id: String = str(ids[page * capacity + index])
 		var upgrade: Dictionary = view.model.catalog.parameters("upgrades", id)
 		view.fonts.text(view, "%s  Lv.%d" % [upgrade.get("name", id), int(view.model.run.upgrades[id])], rect.position + Vector2(24, 147 + index * 46), 15, RadioPaint.PAPER_LIGHT, "left", 800)
-		view.fonts.fit(view, WorkshopRules.detail(upgrade), rect.position + Vector2(250, 147 + index * 46), 12, rect.size.x - 275, RadioPaint.MUTED, "left", 600, 10)
+		var limitation: String = UpgradeRules.weapon_limitation(id, view.model.catalog.parameters("weapons", view.model.run.player.weaponId))
+		var detail: String = limitation if not limitation.is_empty() else WorkshopRules.detail(upgrade)
+		view.fonts.fit(view, detail, rect.position + Vector2(250, 147 + index * 46), 12, rect.size.x - 275,
+			RadioPaint.GOLD if not limitation.is_empty() else RadioPaint.MUTED, "left", 600, 10)
 	if ids.is_empty():
 		view.fonts.text(view, "本局尚未装配改件；升级后可在此核对", rect.position + Vector2(24, 165), 15, RadioPaint.MUTED)

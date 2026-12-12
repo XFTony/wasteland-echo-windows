@@ -9,6 +9,7 @@ var page_data: Dictionary = {}
 var _buttons: Array[RadioButton] = []
 var _portrait: CharacterVisual
 var _gradient: GradientTexture2D
+var _refresh_queued: bool = false
 
 
 func setup(game_session: GameSession, asset_store: AssetStore) -> void:
@@ -23,9 +24,9 @@ func setup(game_session: GameSession, asset_store: AssetStore) -> void:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0, 0.28, 0.5, 0.73, 1])
 	gradient.colors = PackedColorArray([
-		Color(0.063, 0.055, 0.043, 0.98), Color(0.071, 0.059, 0.047, 0.94),
-		Color(0.075, 0.063, 0.051, 0.68), Color(0.067, 0.055, 0.043, 0.2),
-		Color(0.055, 0.047, 0.039, 0.3),
+		Color(0.052, 0.059, 0.051, 0.80), Color(0.052, 0.059, 0.051, 0.70),
+		Color(0.061, 0.063, 0.049, 0.20), Color(0.052, 0.059, 0.051, 0.0),
+		Color(0.052, 0.059, 0.051, 0.0),
 	])
 	_gradient = GradientTexture2D.new()
 	_gradient.gradient = gradient
@@ -46,6 +47,10 @@ func _resize_viewport() -> void:
 
 func _draw() -> void:
 	if session == null:
+		return
+	if session.page == GameSession.Page.SETTINGS and session.screen == GameSession.Screen.PAUSED:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.045, 0.79))
+		_draw_settings()
 		return
 	var id: String = "menu.radio.camp.v1" if session.page == GameSession.Page.MAIN else "menu.radio.desk.v1"
 	var backdrop: Texture2D = assets.texture(id)
@@ -70,13 +75,18 @@ func _draw() -> void:
 			_draw_credits()
 		GameSession.Page.WORKSHOP:
 			WorkshopPage.paint(self)
+		GameSession.Page.RELAY_ARCHIVE:
+			RelayView.archive(self)
 
 
 func _request_refresh() -> void:
-	_refresh.call_deferred()
+	if not _refresh_queued:
+		_refresh_queued = true
+		_refresh.call_deferred()
 
 
 func _refresh() -> void:
+	_refresh_queued = false
 	if session == null or not is_inside_tree():
 		return
 	var previous_focus: String = ""
@@ -84,6 +94,7 @@ func _refresh() -> void:
 	if owner is RadioButton:
 		previous_focus = owner.action_id
 	for button: RadioButton in _buttons:
+		remove_child(button)
 		button.queue_free()
 	_buttons.clear()
 	if is_instance_valid(_portrait):
@@ -105,8 +116,10 @@ func _refresh() -> void:
 			CreditsPage.build(self)
 		GameSession.Page.WORKSHOP:
 			WorkshopPage.build(self)
+		GameSession.Page.RELAY_ARCHIVE:
+			add_action_button("back", "返回部署", Rect2(size.x - 192, 31, 152, 38))
 	for button: RadioButton in _buttons:
-		if not previous_focus.is_empty() and button.action_id == previous_focus:
+		if visible and not button.disabled and not previous_focus.is_empty() and button.action_id == previous_focus:
 			button.grab_focus()
 	queue_redraw()
 
@@ -166,32 +179,32 @@ func add_portrait(rect: Rect2) -> void:
 func _main_metrics() -> Dictionary:
 	var compact: bool = size.y < 600 or size.x < 980
 	var tiny: bool = size.x < 720 or size.y < 420
-	return {"compact": compact, "tiny": tiny, "margin": 16 if tiny else 28 if compact else 64,
-		"titleY": 48 if tiny else 76 if compact else 118,
-		"titleSize": 42 if tiny else 60 if compact else 84,
-		"buttonH": 50 if tiny else 72 if compact else 88,
-		"buttonY": size.y - (85 if tiny else 126 if compact else 166)}
+	var margin: float = clampf(size.x * 0.054, 20, 104)
+	var rail: float = minf(434, size.x * (0.48 if tiny else 0.40))
+	var header: float = floorf(size.y * (0.18 if tiny else 0.208))
+	return {"compact": compact, "tiny": tiny, "margin": margin, "rail": rail,
+		"titleY": header, "titleSize": minf(82 if not compact else 65, rail * 0.19),
+		"buttonY": header + (59 if tiny else 108 if compact else 134),
+		"primaryH": 43 if tiny else 61 if compact else 74, "rowH": 31 if tiny else 45 if compact else 54,
+		"gap": 7 if tiny else 9 if compact else 12}
 
 
 func _build_main() -> void:
 	var metrics: Dictionary = _main_metrics()
 	if not metrics.tiny:
-		add_portrait(Rect2(size.x * 0.6, size.y * 0.35, size.x * 0.19, size.y * 0.48))
-	var gap: float = 8 if metrics.tiny else 14
-	var width: float = size.x - float(metrics.margin) * 2
-	var primary_width: float = width * (0.31 if metrics.tiny else 0.29)
-	var secondary_width: float = (width - primary_width - gap * 3) / 3
-	add_action_button("start", "开始游戏", Rect2(metrics.margin, metrics.buttonY,
-		primary_width, metrics.buttonH), true, true, "整备行装 · 前往战区")
+		add_portrait(Rect2(size.x * 0.603, size.y * 0.345, size.x * 0.19, size.y * 0.48))
+	var start: RadioButton = add_action_button("start", "开始游戏",
+		Rect2(metrics.margin, metrics.buttonY, metrics.rail, metrics.primaryH), true, false, "选择装备与战区")
+	start.camp_symbol = "start"
 	var choices: Array[Array] = [
-		["shop", "拾荒者商栈", "补给与装备"], ["settings", "设置", "声音与操控"],
-		["credits", "行动档案", "记录与制作"],
+		["shop", "拾荒者商栈"], ["settings", "设置"], ["credits", "行动档案"],
 	]
+	var row_top: float = float(metrics.buttonY) + float(metrics.primaryH) + float(metrics.gap)
 	for index: int in range(choices.size()):
 		var choice: Array = choices[index]
-		add_action_button(choice[0], choice[1], Rect2(float(metrics.margin) + primary_width + gap
-			+ index * (secondary_width + gap), metrics.buttonY, secondary_width,
-			metrics.buttonH), false, true, choice[2])
+		var button: RadioButton = add_action_button(choice[0], choice[1], Rect2(metrics.margin,
+			row_top + index * (float(metrics.rowH) + float(metrics.gap)), metrics.rail, metrics.rowH))
+		button.camp_symbol = choice[0]
 
 
 func _draw_main() -> void:
@@ -199,29 +212,35 @@ func _draw_main() -> void:
 	var margin: float = float(metrics.margin)
 	var title_y: float = float(metrics.titleY)
 	var title_size: float = float(metrics.titleSize)
-	draw_texture_rect(_gradient, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 0.65))
-	RadioPaint.radio_mark(self, Vector2(margin, title_y - (30 if metrics.tiny else 61)),
-		RadioPaint.COPPER, 0.6 if metrics.tiny else 0.9)
-	fonts.text(self, "余火未熄，广播仍在。", Vector2(margin + (26 if metrics.tiny else 34),
-		title_y - (21 if metrics.tiny else 49)), 10 if metrics.tiny else 12,
-		Color("c5b18a"), "left", 600)
-	for pair: Array in [["荒原", title_y], ["回响", title_y + title_size * 1.05]]:
-		fonts.text(self, pair[0], Vector2(margin + 3, float(pair[1]) + 4), title_size,
-			Color("211b17"), "left", 900, "brand")
-		fonts.text(self, pair[0], Vector2(margin, pair[1]), title_size,
-			Color("eddbb8"), "left", 900, "brand")
-	var subtitle_y: float = title_y + title_size * 1.78
-	fonts.tracked(self, "WASTELAND ECHO", Vector2(margin + 2, subtitle_y),
-		9 if metrics.tiny else 12, 1 if metrics.tiny else 2.3)
+	draw_texture_rect(_gradient, Rect2(Vector2.ZERO, size), false)
+	var mark_y: float = title_y - (32 if metrics.tiny else 66 if metrics.compact else 81)
+	var mark_scale: float = 0.63 if metrics.tiny else 0.84
+	RadioPaint.radio_mark(self, Vector2(margin + 2, mark_y), RadioPaint.COPPER, mark_scale)
+	draw_line(Vector2(margin + 34, mark_y + 10),
+		Vector2(margin + float(metrics.rail), mark_y + 10), Color("625440"))
+	var title: String = "荒原回响"
+	var title_font: Font = fonts.font_for("brand", 900)
+	var title_width: float = title_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, roundi(title_size * fonts.ui_scale)).x
+	title_size *= minf(1, float(metrics.rail) / maxf(1, title_width))
+	fonts.text(self, title, Vector2(margin + 3, title_y + 4), title_size, Color("141712"), "left", 900, "brand")
+	fonts.text(self, title, Vector2(margin, title_y), title_size, Color("f3e0b3"), "left", 900, "brand")
+	fonts.tracked(self, "WASTELAND ECHO", Vector2(margin + 4, title_y + title_size * 0.76),
+		9 if metrics.tiny else 12, 1.3 if metrics.tiny else 3.4)
+	var footer_y: float = size.y - (17 if metrics.tiny else 35)
 	if not metrics.tiny:
-		fonts.text(self, "走出营地，把失落的回声带回来。", Vector2(margin + 2, subtitle_y + 31),
-			12 if metrics.compact else 14, Color("c7bd9e"), "left", 500)
-	var footer_y: float = size.y - (16 if metrics.tiny else 33)
-	fonts.text(self, "铜币 %d  ·  金币 %d" % [session.save_data.currencies.copper,
-		session.save_data.currencies.gold], Vector2(margin, footer_y), 10 if metrics.tiny else 12,
-		Color("c5b18a"), "left", 700, "mono")
-	fonts.fit(self, "方向键选择 · Enter 确认 · F 全屏", Vector2(size.x - margin, footer_y),
-		10 if metrics.tiny else 12, size.x * 0.5, Color("c7bd9e"), "right", 600, 10)
+		draw_line(Vector2(margin, footer_y - 19), Vector2(margin + float(metrics.rail), footer_y - 19), Color("625440"))
+	fonts.text(self, "铜币 %d   /   金币 %d" % [session.save_data.currencies.copper,
+		session.save_data.currencies.gold], Vector2(margin + 2, footer_y), 11 if metrics.tiny else 13,
+		RadioPaint.PAPER, "left", 700)
+	var hint: String = "方向键选择 · Enter 确认 · F 全屏"
+	if session.save_data.settings.gamepadEnabled and not Input.get_connected_joypads().is_empty():
+		hint = "方向键选择 · A 确认"
+	var hint_width: float = minf(290, size.x * 0.4)
+	var hint_rect := Rect2(size.x - margin - hint_width, footer_y - 14, hint_width, 28)
+	draw_rect(hint_rect, Color(0.055, 0.064, 0.050, 0.79))
+	fonts.fit(self, hint, hint_rect.get_center(), 11 if metrics.tiny else 13,
+		hint_rect.size.x - 14, RadioPaint.PAPER, "center", 700, 10)
 
 
 func _deployment_metrics() -> Dictionary:
@@ -244,6 +263,9 @@ func _build_deployment() -> void:
 	var margin: Vector2 = layout.margin
 	add_action_button("back", "返回营地", Rect2(size.x - margin.x - (94 if compact else 142),
 		margin.y + (3 if compact else 9), 94 if compact else 142, 31 if compact else 48))
+	add_action_button("relayArchive", "接力图鉴  %d / 6" % RelayRules.stamps(session.save_data).size(),
+		Rect2(size.x - margin.x - (267 if compact else 356), margin.y + (3 if compact else 9),
+			160 if compact else 198, 31 if compact else 48))
 	var left: Rect2 = layout.left
 	var caption: float = 52 if compact else 98
 	var portrait_y: float = left.position.y + (30 if compact else 48)
@@ -269,6 +291,8 @@ func _build_deployment() -> void:
 	var next: RadioButton = add_action_button("mapNext", "›", Rect2(right.end.x - pad - arrow, arrow_y, arrow, arrow))
 	previous.caption_size = maxf(18, arrow * 0.62)
 	next.caption_size = previous.caption_size
+	var contract_y: float = content_y + selector_height + gap
+	add_action_button("contract", "切换委托  ›", Rect2(right.end.x - 160, contract_y, 138, 34))
 	var readout_y: float = content_y + selector_area + gap * 3
 	add_action_button("deploy", "进入地图 · 连续生存", Rect2(right.position.x,
 		readout_y + (34 if compact else 76) + gap, right.size.x, 42 if compact else 68), true)
@@ -305,9 +329,11 @@ func _draw_deployment() -> void:
 		10 if compact else 13, right.size.x - 145, RadioPaint.PAPER, "center", 700, 10)
 	var detail_y: float = y + selector_height + gap
 	var text_x: float = right.position.x + (18 if compact else 30)
-	fonts.title(self, "连续生存", Vector2(text_x, detail_y + 18), 19 if compact else 27)
-	var lines: Array[String] = ["移动躲避 · 自动瞄准射击", "捡拾经验与金币 · 升级技能",
-		"返回交易站购枪改装 · 部署塔台", "威胁随时间增强 · 暂停可结算本局"]
+	var contract: Array = RelayRules.CONTRACTS[session.contract]
+	fonts.title(self, contract[0], Vector2(text_x, detail_y + 18), 19 if compact else 27)
+	var lines: Array[String] = [contract[1], "移动避敌 · 自动射击 · 交易站可换装",
+		"%d 秒后守信标 · 领币并解锁二选一补给" % FieldOperation.SIGNAL_AT,
+		"%d:%02d 后可回信标撤离，也可继续战斗" % [floori(FieldOperation.EXTRACTION_AT / 60), int(FieldOperation.EXTRACTION_AT) % 60]]
 	for index: int in range(lines.size()):
 		fonts.fit(self, lines[index], Vector2(text_x, detail_y + (46 if compact else 60)
 			+ index * (20 if compact else 28)), 12 if compact else 16, right.size.x - 45,
@@ -315,10 +341,11 @@ func _draw_deployment() -> void:
 	var readout_y: float = y + selector_area + gap * 3
 	draw_rect(Rect2(right.position.x, readout_y, right.size.x, 34 if compact else 76),
 		Color(0.063, 0.059, 0.047, 0.92))
-	var values: Array[String] = ["持续计时", "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
+	var record: int = RelayRules.record(session.save_data, session.selected("Map"), session.contract)
+	var values: Array[String] = ["持续计时" if session.contract == "classic" else "%d 秒" % record, "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
 	for index: int in range(3):
 		var x: float = right.position.x + index * right.size.x / 3 + (9 if compact else 15)
-		fonts.text(self, ["生存", "威胁", "补给"][index], Vector2(x, readout_y + (11 if compact else 24)),
+		fonts.text(self, ["生存" if session.contract == "classic" else "本图最佳", "威胁", "补给"][index], Vector2(x, readout_y + (11 if compact else 24)),
 			10 if compact else 12, RadioPaint.MUTED, "left", 900)
 		fonts.text(self, values[index], Vector2(x, readout_y + (24 if compact else 52)),
 			13 if compact else 18, RadioPaint.PAPER, "left", 900)

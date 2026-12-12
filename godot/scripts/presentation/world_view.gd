@@ -3,11 +3,13 @@ extends Node2D
 ## The scene owns presentation; all hit tests remain in the fixed-step simulation.
 
 const DrawLayer = preload("res://scripts/presentation/world_draw_layer.gd")
+const SIGNAL_ART: Texture2D = preload("res://assets/world/props/field-signal.png")
 
 var map_scene: MapScene
 var camera_position: Vector2 = Vector2.ZERO
 var zoom: float = 1.0
 var visible_world: Rect2
+var battle_screen: Rect2
 var _model: RunSimulation
 var _assets: AssetStore
 var _player: CharacterVisual
@@ -24,14 +26,31 @@ var _recoil_aim: Vector2 = Vector2.RIGHT
 var _frame: int = 0
 var _fonts := UiFonts.new()
 var _previous_elapsed: float = 0.0
+var _viewport_size: Vector2 = Vector2.ZERO
+var _letterbox: Node2D
 var _depth_root: Node2D
+var _signal_sprite: Sprite2D
+var _cache_sprites: Dictionary[FieldOperation.Cache, Sprite2D] = {}
 var _prop_visuals: Array[MapPropVisual] = []
+var _occlusion_enemies: Array[Dictionary] = []
 var _enemy_visuals: Dictionary = {}
 var _enemy_visual_pool: Array[DepthActor] = []
 var _structure_visuals: Dictionary = {}
 var _interactive_visuals: Dictionary = {}
 var _using_gamepad: bool = false
 var impacts := CombatImpacts.new()
+
+
+func _field_sprite(label: String, art: Texture2D) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.name = label
+	sprite.texture = art
+	sprite.offset = Vector2(0, -art.get_height() / 2.0)
+	sprite.scale = Vector2.ONE * 2
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.hide()
+	_depth_root.add_child(sprite)
+	return sprite
 
 
 func _input(event: InputEvent) -> void:
@@ -55,6 +74,9 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 	_depth_root.name = "DepthSortedActorsAndProps"
 	_depth_root.y_sort_enabled = true
 	add_child(_depth_root)
+	_signal_sprite = _field_sprite("FieldSignal", SIGNAL_ART)
+	for kind: FieldOperation.Cache in RadioPaint.CACHE_ART:
+		_cache_sprites[kind] = _field_sprite("Supply%d" % kind, RadioPaint.CACHE_ART[kind])
 	if map_scene.art_profile != null and obstacle_layer != null:
 		for child: Node in obstacle_layer.get_children():
 			if child is MapObstacle:
@@ -80,10 +102,18 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 	_foreground_layer.z_index = 20
 	_foreground_layer.paint = _draw_foreground
 	add_child(_foreground_layer)
+	var border_canvas := CanvasLayer.new()
+	border_canvas.name = "BattlefieldBorders"
+	border_canvas.layer = 1
+	add_child(border_canvas)
+	_letterbox = DrawLayer.new()
+	_letterbox.paint = _draw_borders
+	border_canvas.add_child(_letterbox)
 
 
 func screen_to_world(point: Vector2) -> Vector2:
-	return point / zoom + camera_position
+	var within: Vector2 = point.clamp(battle_screen.position, battle_screen.end)
+	return (within - battle_screen.position) / zoom + camera_position
 
 
 func consume(events: Array[Dictionary]) -> void:
@@ -114,9 +144,19 @@ func consume(events: Array[Dictionary]) -> void:
 					"duration": 0.18, "color": impact_color})
 			if event.type == "weaponImpact" and event.get("kind") == "slam":
 				_camera_kick = minf(2, _camera_kick + 0.75)
+		elif event.type == "relayPulse" and _effects.size() < 128:
+			_effects.append({"x": event.x, "y": event.y, "age": 0.0, "duration": 0.34,
+				"pulse": event.radius, "color": event.color})
 		elif event.type == "weaponArc" and _effects.size() < 128:
 			_effects.append({"x": event.x, "y": event.y, "from": Vector2(event.fromX, event.fromY),
-				"age": 0.0, "duration": 0.13, "color": "#9bd8e0"})
+				"age": 0.0, "duration": 0.13, "color": event.get("color", "#9bd8e0")})
+		elif event.type == "buildStrike" and _effects.size() < 128:
+			_effects.append({"x": event.x, "y": event.y, "path": event.path, "angle": event.angle,
+				"reach": event.reach, "radial": event.get("radial", false), "age": 0.0, "duration": 0.24, "color": event.color})
+
+
+func viewport_changed() -> bool:
+	return get_viewport_rect().size != _viewport_size
 
 
 func synchronize() -> void:
@@ -126,10 +166,14 @@ func synchronize() -> void:
 	impacts.advance(float(run.elapsed))
 	var player: Dictionary = run.player
 	var viewport: Vector2 = get_viewport_rect().size
+	if viewport != _viewport_size:
+		_viewport_size = viewport
+		_letterbox.queue_redraw()
 	if viewport.x <= 0 or viewport.y <= 0:
 		viewport = Vector2(1280, 720)
-	zoom = clampf(minf(viewport.x / 1280, viewport.y / 720), 1, 2)
-	var dimensions: Vector2 = viewport / zoom
+	battle_screen = CombatViewRules.screen_rect(viewport)
+	zoom = battle_screen.size.x / CombatViewRules.WIDTH
+	var dimensions: Vector2 = CombatViewRules.SIZE
 	var shake: Vector2 = Vector2.ZERO
 	var shake_setting: String = str(_model.save.settings.screenShake)
 	if float(player.invulnerable) > 0 and shake_setting != "off":
@@ -139,11 +183,10 @@ func synchronize() -> void:
 	var camera_offset: Vector2 = _recoil_aim * _camera_kick * recoil_scale - shake
 	camera_position = Vector2(clampf(float(player.x) - dimensions.x / 2 + camera_offset.x, 0, maxf(0, _model.world_size - dimensions.x)),
 		clampf(float(player.y) - dimensions.y / 2 + camera_offset.y, 0, maxf(0, _model.world_size - dimensions.y)))
-	position = -camera_position * zoom
+	position = battle_screen.position - camera_position * zoom
 	scale = Vector2.ONE * zoom
 	visible_world = Rect2(camera_position, dimensions)
-	map_scene.update_view(visible_world)
-	map_scene.animation_frame = _frame
+	map_scene.update_view(visible_world, _frame)
 	_player.position = (Vector2(float(player.x), float(player.y)) - camera_position).round() + camera_position
 	_player.sample(player, run.elapsed, _last_shot, run.attack, run.input)
 	_player.modulate.a = 0.48 if float(player.invulnerable) > 0 and int(float(run.elapsed) * 20) % 2 == 0 and _model.save.settings.flashes != "off" else 1.0
@@ -158,19 +201,42 @@ func synchronize() -> void:
 	if _camera_kick < 0.03:
 		_camera_kick = 0
 	var active_ids: Dictionary = {}
+	_occlusion_enemies.clear()
 	for enemy: Dictionary in _model.enemies:
 		active_ids[enemy.id] = true
 		_sample_enemy(enemy, run.elapsed)
+		if enemy.active and GeometryRules.distance_squared(player.x, player.y, enemy.x, enemy.y) <= 380 * 380:
+			_occlusion_enemies.append(enemy)
 	for id: Variant in _enemy_states.keys():
 		if not active_ids.has(id):
 			_enemy_states.erase(id)
 	_sync_depth_visuals(active_ids)
+	var operation: FieldOperation = _model.field_operation
+	_signal_sprite.visible = operation.marker_visible() and _visible(operation.position.x, operation.position.y, 120)
+	_signal_sprite.position = operation.position
+	for kind: FieldOperation.Cache in _cache_sprites:
+		var sprite: Sprite2D = _cache_sprites[kind]
+		sprite.visible = operation.offers_available()
+		if sprite.visible:
+			sprite.position = operation.caches[kind]
 	for prop: MapPropVisual in _prop_visuals:
-		prop.update_occlusion(player, _model.enemies, visible_world)
+		prop.update_occlusion(player, _occlusion_enemies, visible_world)
 	_frame += 1
 	_ground_layer.queue_redraw()
 	_foreground_layer.queue_redraw()
 	queue_redraw()
+
+
+func _draw_borders(canvas: CanvasItem) -> void:
+	var viewport: Vector2 = get_viewport_rect().size
+	var extent: Vector2 = battle_screen.position
+	var color := Color("10140f")
+	if extent.x > 0:
+		canvas.draw_rect(Rect2(0, 0, extent.x, viewport.y), color)
+		canvas.draw_rect(Rect2(battle_screen.end.x, 0, extent.x, viewport.y), color)
+	if extent.y > 0:
+		canvas.draw_rect(Rect2(0, 0, viewport.x, extent.y), color)
+		canvas.draw_rect(Rect2(0, battle_screen.end.y, viewport.x, extent.y), color)
 
 
 func _draw() -> void:
@@ -180,28 +246,45 @@ func _draw() -> void:
 	for pickup: Dictionary in _model.pickups:
 		if not pickup.active or not _visible(pickup.x, pickup.y):
 			continue
-		var point := Vector2(pickup.x, pickup.y)
-		var color: Color = Color("9bcab1") if pickup.type == "xp" else Color("d2aa62") if pickup.type == "scrap" else Color("d6c5a2")
-		_canvas.draw_circle(point + Vector2(1, 2), float(pickup.radius) + 2, Color("25261e"))
-		if pickup.type == "scrap":
-			_canvas.draw_circle(point, 5, Color("c89d48"))
-			_canvas.draw_rect(Rect2(point + Vector2(-2, -3), Vector2(3, 1)), Color("f1d897"))
-			_canvas.draw_line(point - Vector2(0, 2), point + Vector2(0, 2), Color("765328"), 1)
-		elif pickup.type == "xp":
-			_canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(0, -5), point + Vector2(4, 0), point + Vector2(0, 5), point + Vector2(-4, 0)]), color)
-		else:
-			_canvas.draw_rect(Rect2(point - Vector2(3, 3), Vector2(6, 6)), color)
-		if pickup.type == "medkit":
-			_canvas.draw_rect(Rect2(point - Vector2(1, 4), Vector2(2, 8)), Color("a45138"))
-			_canvas.draw_rect(Rect2(point - Vector2(4, 1), Vector2(8, 2)), Color("a45138"))
+		_draw_pickup(pickup)
 	for projectile: Dictionary in _model.projectiles:
 		_draw_projectile(projectile)
 	_draw_structures()
 	var player: Dictionary = _model.run.player
+	if float(_model.run.elapsed) <= _model.relay.dash_until:
+		var center := Vector2(player.x, player.y)
+		var heading: Vector2 = _model.relay.dash_direction
+		for i: int in range(-2, 3):
+			var head: Vector2 = center - heading * 8 + heading.orthogonal() * (i * 6)
+			draw_line(head, head - heading * (65 - absi(i) * 15), Color("a0ecd6", 0.7 - absf(i) * 0.16), 3)
+		draw_arc(center, 24, heading.angle() - 1.4, heading.angle() + 1.4, 20, Color("baf5d7"), 3)
 	_canvas.draw_set_transform(Vector2(player.x, float(player.y) + 1), 0, Vector2(1, 0.36))
 	_canvas.draw_circle(Vector2.ZERO, 15, Color(0.04, 0.05, 0.055, 0.38))
 	_canvas.draw_set_transform(Vector2.ZERO)
 	_canvas.draw_arc(Vector2(player.x, player.y), float(player.radius) + 3, 0, TAU, 40, Color(0.573, 0.827, 0.761, 0.8), 1.5)
+
+
+func _draw_pickup(pickup: Dictionary) -> void:
+	var point := Vector2(pickup.x, pickup.y)
+	var ink := Color("20221c")
+	match pickup.type:
+		"medkit":
+			draw_rect(Rect2(point - Vector2(10, 8), Vector2(20, 17)), ink)
+			draw_rect(Rect2(point - Vector2(8, 6), Vector2(16, 13)), Color("b85539"))
+			draw_rect(Rect2(point - Vector2(8, 6), Vector2(16, 2)), Color("e9995e"))
+			draw_rect(Rect2(point - Vector2(2, 5), Vector2(4, 11)), RadioPaint.WHITE)
+			draw_rect(Rect2(point - Vector2(6, 2), Vector2(12, 4)), RadioPaint.WHITE)
+		"scrap":
+			draw_circle(point, 8, ink)
+			draw_circle(point, 6, Color("c99242"))
+			draw_rect(Rect2(point - Vector2(3, 5), Vector2(6, 2)), Color("ffe4a1"))
+			draw_rect(Rect2(point - Vector2(1, 2), Vector2(2, 5)), Color("765328"))
+		"xp":
+			var radius: float = 9 if float(pickup.value) >= 10 else 7
+			draw_circle(point, radius + 1, ink)
+			draw_colored_polygon(PackedVector2Array([point - Vector2.UP * radius, point + Vector2.RIGHT * (radius - 2),
+				point + Vector2.UP * radius, point - Vector2.RIGHT * (radius - 2)]), Color("7dc6ab"))
+			draw_rect(Rect2(point - Vector2(2, 4), Vector2(3, 4)), Color("e2ffe3"))
 
 
 func _draw_ground(canvas: CanvasItem) -> void:
@@ -218,8 +301,58 @@ func _draw_ground(canvas: CanvasItem) -> void:
 				Vector2(base.position.x + 2, base.end.y - band), Vector2(base.end.x, base.end.y - band),
 				Vector2(base.end.x + 10, base.end.y + 7), Vector2(base.position.x + 10, base.end.y + 7)]), Color(0.06, 0.065, 0.045, 0.24))
 	_draw_interactives()
+	_draw_field_signal(canvas)
+	_draw_supply_zones(canvas)
 	impacts.paint_corpses(_canvas, visible_world)
 	_draw_attack_effects(false)
+
+
+func _draw_supply_zones(canvas: CanvasItem) -> void:
+	var operation: FieldOperation = _model.field_operation
+	if not operation.offers_available():
+		return
+	var radius: float = FieldOperation.CACHE_RADIUS
+	for kind: FieldOperation.Cache in operation.caches:
+		var point: Vector2 = operation.caches[kind]
+		if not _visible(point.x, point.y, 110):
+			continue
+		var color: Color = RadioPaint.CACHE_COLORS[kind]
+		var near: bool = operation.nearby_cache(_model) == kind
+		canvas.draw_circle(point, radius, Color(color, 0.18 if near else 0.08))
+		canvas.draw_arc(point, radius, 0, TAU, 64, Color("22231e"), 4)
+		for segment: int in range(8):
+			var angle: float = segment * TAU / 8
+			canvas.draw_arc(point, radius, angle, angle + (TAU / 8 if near else 0.58), 10, color, 3 if near else 2)
+		canvas.draw_set_transform(point, 0, Vector2(1, 0.28))
+		canvas.draw_circle(Vector2.ZERO, 40, Color(0.05, 0.06, 0.05, 0.72))
+		canvas.draw_set_transform(Vector2.ZERO)
+		var label: String = "全域回收" if kind == FieldOperation.Cache.SALVAGE else "应急支援"
+		var caption: Vector2 = point - Vector2(0, 90)
+		canvas.draw_rect(Rect2(caption - Vector2(46, 12), Vector2(92, 24)), Color("20251f"))
+		_fonts.text(canvas, label, caption, 15, color, "center", 900)
+
+
+func _draw_field_signal(canvas: CanvasItem) -> void:
+	var operation: FieldOperation = _model.field_operation
+	if not operation.marker_visible() or not _visible(operation.position.x, operation.position.y, operation.radius + 50):
+		return
+	var color: Color = RadioPaint.SIGNAL
+	if operation.contested:
+		color = RadioPaint.SIGNAL_CONTESTED
+	elif operation.phase in [FieldOperation.Phase.READY, FieldOperation.Phase.EXTRACTING]:
+		color = RadioPaint.SIGNAL_READY
+	var point: Vector2 = operation.position
+	canvas.draw_circle(point, operation.radius, Color(color, 0.10))
+	canvas.draw_arc(point, operation.radius, 0, TAU, 64, Color(color, 0.51), 2)
+	for index: int in range(4):
+		var angle: float = index * PI / 2
+		canvas.draw_arc(point, operation.radius + 5, angle - 0.15, angle + 0.15, 8, color, 3)
+	var progress: float = operation.progress()
+	if progress > 0:
+		canvas.draw_arc(point, operation.radius - 5, -PI / 2, -PI / 2 + TAU * progress, 64, color, 3)
+	canvas.draw_set_transform(point, 0, Vector2(1, 0.35))
+	canvas.draw_circle(Vector2(3, 1), 27, Color(0.05, 0.07, 0.06, 0.75))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_foreground(canvas: CanvasItem) -> void:
@@ -240,7 +373,15 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 		var alpha: float = 1 - float(fx.age) / float(fx.duration)
 		var point := Vector2(fx.x, fx.y)
 		var color := Color(Color(fx.color), alpha)
-		if fx.has("from"):
+		if fx.has("pulse"):
+			var radius: float = maxf(2, float(fx.pulse) * (1.0 - alpha * alpha))
+			canvas.draw_arc(point, radius, 0, TAU, 56, Color(color, alpha * 0.78), 3)
+			for i: int in range(8):
+				var angle: float = TAU * i / 8
+				canvas.draw_arc(point, radius * 0.86, angle, angle + 0.46, 7, Color(color, alpha * 0.65), 2)
+		elif fx.has("path"):
+			_draw_build_strike(canvas, point, fx, color, 1 - alpha)
+		elif fx.has("from"):
 			var origin: Vector2 = fx.from
 			var side := Vector2(-(point - origin).normalized().y, (point - origin).normalized().x)
 			var path := PackedVector2Array([origin, origin.lerp(point, 0.3) + side * 5,
@@ -258,6 +399,34 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 	for projectile: Dictionary in _model.enemy_shots:
 		_draw_projectile(projectile)
 	_draw_interaction_labels()
+
+
+func _draw_build_strike(canvas: CanvasItem, point: Vector2, fx: Dictionary, color: Color, progress: float) -> void:
+	if not _visible(point.x, point.y, 160):
+		return
+	var angle: float = fx.angle
+	var forward := Vector2.from_angle(angle)
+	var tangent := Vector2(-forward.y, forward.x)
+	match str(fx.path):
+		"pierce":
+			for index: int in range(3):
+				var origin: Vector2 = point + tangent * (index - 1) * 6 + forward * progress * 38
+				canvas.draw_line(origin, origin + forward * (56 - progress * 25), color, 3 if index == 1 else 1)
+		"energy":
+			for side: float in [-1.0, 1.0]:
+				var trail := PackedVector2Array([point, point + forward * 19 + tangent * side * 9,
+					point + forward * 38 + tangent * side * (4 + progress * 9), point + forward * (58 + progress * 32)])
+				canvas.draw_polyline(trail, Color(color, color.a * 0.35), 6)
+				canvas.draw_polyline(trail, color, 2)
+		"melee":
+			var radius: float = float(fx.reach) * lerpf(0.36, 0.93, progress)
+			var wing: float = PI if fx.radial else 0.46
+			canvas.draw_arc(point, radius, angle - wing, angle + wing, 24, color, 3)
+			canvas.draw_arc(point, radius * 0.82, angle - wing * 0.85, angle + wing * 0.85,
+				20, Color(color, color.a * 0.65), 2)
+			for index: int in range(5):
+				var direction := Vector2.from_angle(angle + lerpf(-wing, wing, (index + 0.5) / 5))
+				canvas.draw_line(point + direction * radius, point + direction * (radius + 8), color, 2)
 
 
 func _visible(x: float, y: float, padding: float = 40) -> bool:
@@ -327,6 +496,10 @@ func _draw_projectile(projectile: Dictionary) -> void:
 		_model.catalog.metadata.weaponFeedback.scrap_pistol)
 	_canvas.draw_set_transform(point, atan2(float(projectile.vy), float(projectile.vx)))
 	var width: float = float(profile.width) + (1 if projectile.critical or projectile.empowered else 0)
+	if bool(projectile.get("buildTrail", false)):
+		var trail := Color(projectile.color)
+		_canvas.draw_line(Vector2(-31, 0), Vector2(10, 0), Color(trail, 0.3), 6)
+		_canvas.draw_line(Vector2(-27, 0), Vector2(8, 0), trail, 2)
 	match str(projectile.attackKind):
 		"disc":
 			_canvas.draw_set_transform(point, float(projectile.ttl) * 30)
@@ -756,16 +929,15 @@ func _draw_interaction_labels() -> void:
 	var player: Dictionary = _model.run.player
 	for item: Dictionary in _model.interactives:
 		if not item.active or GeometryRules.distance_squared(
-				player.x, player.y, item.x, item.y) > 300 * 300:
+				player.x, player.y, item.x, item.y) > 200 * 200:
 			continue
 		if item.type == "tradePost":
-			if GeometryRules.distance_squared(player.x, player.y, item.x, item.y) < 200 * 200:
-				var near: bool = _model.field_market.nearest(_model).get("id") == item.id
-				var key: String = "A" if _using_gamepad else SettingsPage.key_label(str(_model.save.keyBindings.interact))
-				var caption: String = key + " · 进入交易站" if near else "靠近柜台 · 购买与改装"
-				_canvas.draw_rect(Rect2(float(item.x) - 91, float(item.y) + 17, 182, 23), Color(0.12, 0.14, 0.10, 0.88))
-				_fonts.fit(_canvas, caption, Vector2(item.x, float(item.y) + 29), 12, 174,
-					Color("f0d295") if near else Color("c6bc95"), "center", 800, 10)
+			var near: bool = _model.field_market.nearest(_model).get("id") == item.id
+			var key: String = "A" if _using_gamepad else SettingsPage.key_label(str(_model.save.keyBindings.interact))
+			var caption: String = key + " · 进入交易站" if near else "靠近柜台 · 购买与改装"
+			_canvas.draw_rect(Rect2(float(item.x) - 91, float(item.y) + 17, 182, 23), Color(0.12, 0.14, 0.10, 0.88))
+			_fonts.fit(_canvas, caption, Vector2(item.x, float(item.y) + 29), 12, 174,
+				Color("f0d295") if near else Color("c6bc95"), "center", 800, 10)
 			continue
 		var label: String = "靠近拾取补给" if item.type == "supplyCache" else "爆桶 · 可射击引爆" if item.type == "explosiveBarrel" else "电磁区 · 减速感染者"
 		var width: float = label.length() * 9 + 14

@@ -235,9 +235,11 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 		var record: Dictionary = view.session.save_data.weaponMastery.get(entry.id, {})
 		var level: int = clampi(int(record.get("level", 1)), 1, 10)
 		var mastery: String = "精通 Lv.%d · 已获得精通铭牌" % level
-		for reward: Dictionary in view.session.catalog.metadata.masteryRewards:
+		for reward: Dictionary in MasteryRules.rewards_for_weapon(view.session.catalog, entry.id):
 			if int(reward.level) > level:
 				mastery = "精通 Lv.%d · 下一奖励 Lv.%d：%s" % [level, reward.level, reward.name]
+				if reward.id == "evolution_supply":
+					mastery += " +%d铜币" % reward.copper
 				break
 		if not compact or rect.size.y >= 98:
 			view.fonts.fit(view, mastery, Vector2(rect.position.x + 14, rect.end.y - 15 if compact else rect.position.y + 104),

@@ -1,6 +1,6 @@
 class_name UpgradeDraftSystem
 extends RefCounted
-## Candidate order and random consumption match the existing four-card draft.
+## Reserve one card for progressing a build while leaving the other choices open.
 
 var _pool: Array[Dictionary] = []
 var _evolutions: Array[Dictionary] = []
@@ -64,6 +64,8 @@ func create_options(model: RunSimulation) -> Array[Dictionary]:
 		choices.append(_evolutions[index])
 		_evolutions[index] = _evolutions.back()
 		_evolutions.pop_back()
+	if model.build_paths_enabled and choices.size() < 4:
+		_add_build_choice(model, choices)
 	while choices.size() < 4 and not _pool.is_empty():
 		var total: float = 0
 		for upgrade: Dictionary in _pool:
@@ -88,8 +90,37 @@ func create_options(model: RunSimulation) -> Array[Dictionary]:
 		var option: Dictionary = original.duplicate(true)
 		option["preview"] = WorkshopRules.preview(option.id, model.run.player, model.run, weapon)
 		option.detail = WorkshopRules.detail(option, weapon)
+		if model.build_paths_enabled:
+			option["buildPath"] = BuildPaths.for_card(option.id)
+			if not str(option.buildPath).is_empty():
+				var track: Dictionary = BuildPaths.PATHS[option.buildPath]
+				var already_chosen: bool = int(model.run.upgrades.get(option.id, 0)) > 0
+				var score: int = BuildPaths.progress(model.run, option.buildPath)
+				var updated: int = score + int(not already_chosen)
+				option["buildLabel"] = "%s %d/2" % [track.label, mini(2, updated)]
+				if score < 2 and updated >= 2:
+					option.preview = "解锁强化攻击 · " + BuildPaths.attack_details(weapon, option.buildPath) if BuildPaths.for_weapon(weapon.id) == option.buildPath else "解锁强化攻击 · 装备该流派武器后生效"
 		presented.append(option)
 	return presented
+
+
+func _add_build_choice(model: RunSimulation, choices: Array[Dictionary]) -> void:
+	var preferred: String = BuildPaths.for_weapon(model.run.player.weaponId)
+	var indices: Array[int] = []
+	for index: int in range(_pool.size()):
+		var id: String = _pool[index].id
+		var path: String = BuildPaths.for_card(id)
+		if path.is_empty() or int(model.run.upgrades.get(id, 0)) > 0:
+			continue
+		var score: int = BuildPaths.progress(model.run, path)
+		if (path == preferred and score < 2) or score == 1:
+			indices.append(index)
+	if indices.is_empty():
+		return
+	var selected: int = indices[model.random.range_int(0, indices.size() - 1)]
+	choices.append(_pool[selected])
+	_pool[selected] = _pool.back()
+	_pool.pop_back()
 
 
 func choose(model: RunSimulation, id: String) -> bool:
@@ -108,11 +139,8 @@ func choose(model: RunSimulation, id: String) -> bool:
 	var level: int = int(model.run.upgrades.get(id, 0)) + 1
 	model.run.upgrades[id] = level
 	model.run.upgradeOrder.append({"id": id, "level": level, "elapsed": model.run.elapsed})
-	_trim_order(model)
-	model.run.upgradeOptions = []
-	model.set_screen(GameSession.Screen.RUNNING)
-	model.progress_tutorial("upgrade", 1)
 	model.push_event("upgrade", {"id": id})
+	_finish_choice(model)
 	return true
 
 
@@ -122,12 +150,16 @@ func salvage(model: RunSimulation) -> bool:
 	var value: int = mini(18, 4 + floori(float(model.run.player.level) / 2) * 2)
 	model.run.scrap += value
 	model.run.upgradeOrder.append({"id": "salvage", "level": 1, "elapsed": model.run.elapsed, "value": value})
+	model.push_event("upgradeSalvage", {"value": value})
+	_finish_choice(model)
+	return true
+
+
+func _finish_choice(model: RunSimulation) -> void:
 	_trim_order(model)
 	model.run.upgradeOptions = []
 	model.set_screen(GameSession.Screen.RUNNING)
 	model.progress_tutorial("upgrade", 1)
-	model.push_event("upgradeSalvage", {"value": value})
-	return true
 
 
 func _weight(model: RunSimulation, upgrade: Dictionary) -> float:

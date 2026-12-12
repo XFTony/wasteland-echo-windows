@@ -40,7 +40,7 @@ scenes/game_root.tscn + scripts/game_root.gd
 ## 变更验证
 
 - `npm run check`：旧参考规则、构建合同、版本与确定性模拟。
-- `node scripts/godot/verify-native.mjs`：十套原生回归；包含存档、战斗、输入、地图、改件和卡牌布局。
+- `node scripts/godot/verify-native.mjs`：十二套原生回归；包含存档、战斗、输入、地图、改件、卡牌布局、流派强化和交易站。
 - Windows包：固定官方模板与SHA，干净源码导出，运行`verify-package.ps1`。
 - 画面：真实窗口截图；实体手柄、系统缩放、低配与长局仍需设备验收。
 
