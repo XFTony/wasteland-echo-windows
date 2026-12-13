@@ -240,6 +240,9 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 				if reward.id == "evolution_supply":
 					mastery += " +%d铜币" % reward.copper
 				break
+		var specialty: Dictionary = MasteryRules.SPECIALTIES.get(entry.id, {})
+		if not specialty.is_empty():
+			mastery = "精通 Lv.%d · %s%s" % [level, "Lv.6  " if level < 6 else "已研习  ", specialty.name]
 		if not compact or rect.size.y >= 98:
 			view.fonts.fit(view, mastery, Vector2(rect.position.x + 14, rect.position.y + 78 if compact else rect.position.y + 104),
 				11 if compact else 14, rect.size.x - 28, accent, "left", 700 if compact else 900, 10 if compact else 11)
@@ -247,7 +250,8 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 		view.fonts.fit(view, ItemPresentation.fitting(view.session, item), rect.position + Vector2(14, 78 if compact else 128),
 			13, rect.size.x - 28, RadioPaint.PAPER_LIGHT, "left", 700)
 	elif not compact and entry.kind == "weapon":
-		view.fonts.fit(view, item.description, Vector2(rect.position.x + 14, rect.position.y + 128),
+		var specialty: Dictionary = MasteryRules.SPECIALTIES.get(entry.id, {})
+		view.fonts.fit(view, specialty.get("description", item.description), Vector2(rect.position.x + 14, rect.position.y + 128),
 			13, rect.size.x - 28, RadioPaint.MUTED, "left", 700, 11)
 	var worn: Dictionary = ItemPresentation.wearing(view.session, entry.kind, item)
 	var note: String = "当前槽位为空"

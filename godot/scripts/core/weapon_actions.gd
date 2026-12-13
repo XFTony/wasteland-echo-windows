@@ -160,6 +160,10 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 			return
 		var speed: float = minf(2.4, float(player.fireRateMultiplier) * float(refit.rate)) / model.relay.interval_factor()
 		var windup: float = float(weapon.windup) / speed
+		if weapon.id == "rust_cleaver" and bool(run.get("cleaverCounterReady", false)):
+			run.erase("cleaverCounterReady")
+			windup = maxf(0.025, windup - 0.08)
+			mechanic.procLabel = "反手劈"
 		var active_time: float = float(weapon.activeTime) / speed
 		var recovery: float = float(weapon.recovery) / speed
 		var scale: float = clampf(float(player.get("meleeRangeMultiplier", 1)), 1, 1.5)

@@ -32,6 +32,10 @@ func fire_weapon(model: RunSimulation, aim_x: float, aim_y: float) -> void:
 			target_distance = sqrt(GeometryRules.distance_squared(enemy.x, enemy.y, player.x, player.y))
 			break
 	var mechanic: Dictionary = model.mechanics.before_shot(run, weapon, target_distance)
+	if (weapon.id == "ratchet_crossbow" and mechanic.procLabel == "四拍稳压"
+			and MasteryRules.specialty_active(model.save, weapon.id)):
+		mechanic.pierceBonus += 2
+		mechanic.procLabel = "重齿连发"
 	mechanic["buildPath"] = BuildPaths.charge(model, weapon, mechanic)
 	var compact: Dictionary = WeaponRules.compact_shot_pose(player, aim_x, aim_y, model.catalog)
 	if weapon.has("attackType"):
@@ -362,9 +366,13 @@ func damage_enemy(model: RunSimulation, enemy: Dictionary, amount: float, source
 		model.mechanics.on_critical_hit(model.run, enemy, source, applied, model.enemies,
 			model.damage_enemy, model.push_event)
 	if owner in ["player", "melee"] and source.get("weaponId") != null:
+		var was_chilled: bool = float(enemy.get("chillUntil", 0)) > float(model.run.elapsed)
 		model.relay.on_hit(model, enemy)
 		var weapon: Dictionary = model.catalog.parameters("weapons", str(source.weaponId))
 		if float(weapon.get("slowDuration", 0)) > 0:
+			if (weapon.id == "frost_projector" and was_chilled
+					and MasteryRules.specialty_active(model.save, weapon.id)):
+				StatusWeaponRules.spread_frost(model, enemy)
 			var duration: float = float(weapon.slowDuration) + float(model.run.player.get("chillDurationBonus", 0))
 			if bool(source.get("buildTrail", false)):
 				duration += 0.4
@@ -633,6 +641,9 @@ func _update_enemy_shots(model: RunSimulation, delta: float) -> void:
 		var block: float = model.weapons.block_time(model, shot, x, y, dx, dy)
 		if is_finite(block) and block <= minf(time, minf(tower_time, wall_time)):
 			model.projectile_pool.release(shot)
+			if (model.run.attack.weaponId == "rust_cleaver"
+					and MasteryRules.specialty_active(model.save, "rust_cleaver")):
+				model.run["cleaverCounterReady"] = true
 			model.push_event("bulletDeflect", {"x": x + dx * block, "y": y + dy * block})
 		elif not tower.is_empty() and tower_time <= time and tower_time <= wall_time + 1e-8:
 			model.projectile_pool.release(shot)

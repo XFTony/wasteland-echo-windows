@@ -33,6 +33,8 @@ var navigations: Dictionary = {}
 var navigation_clearance: Dictionary = {}
 var spawner_enabled: bool = true
 var build_paths_enabled: bool = true
+var record_upgrade_choices: bool = false
+var upgrade_review: Dictionary[String, Dictionary] = {}
 var mechanics: MechanicSystem = MechanicSystem.new()
 var combat: CombatSystem = CombatSystem.new()
 var weapons: WeaponActions = WeaponActions.new()
@@ -93,6 +95,8 @@ func _init(content: GameCatalog, save_data: Dictionary) -> void:
 
 func start_run(options: Dictionary = {}) -> void:
 	build_paths_enabled = bool(options.get("buildPaths", true))
+	record_upgrade_choices = bool(options.get("reviewUpgrades", false))
+	upgrade_review.clear()
 	_draft_resume_at = 0.0
 	release_entities()
 	catalog.clear_runtime_cache()
@@ -289,6 +293,15 @@ func drain_events() -> Array[Dictionary]:
 	_drained = previous
 	_events.clear()
 	return _drained
+
+
+func tally_upgrade(id: String, observation: String) -> void:
+	if not record_upgrade_choices:
+		return
+	if not upgrade_review.has(id):
+		upgrade_review[id] = {}
+	var counts: Dictionary = upgrade_review[id]
+	counts[observation] = int(counts.get(observation, 0)) + 1
 
 
 func release_entities() -> void:

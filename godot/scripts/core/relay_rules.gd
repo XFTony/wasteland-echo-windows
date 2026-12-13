@@ -44,6 +44,11 @@ const EVOLUTIONS: Dictionary = {
 	"mp": "消除敌弹后获得护盾",
 	"em": "汲取上限提高到 16 生命",
 }
+const EVOLUTION_BRANCHES: Dictionary = {
+	"ep": {"chip": "lock", "name": "聚焦回跳", "detail": "至多传导 3 个目标，首目标额外受击，不再减速"},
+	"mp": {"chip": "static", "name": "扩域反冲", "detail": "消弹与震退范围 300，冲击伤害降低，不再赠盾"},
+	"em": {"chip": "repair", "name": "广域封冻", "detail": "冰缓范围 260，持续 4 秒，汲取上限 8 生命"},
+}
 const STAMP_AT: int = 3
 const RECORD_AT: float = 90.0
 
@@ -53,6 +58,13 @@ static func pair(a: String, b: String) -> String:
 	var right: String = BuildPaths.for_weapon(b).left(1)
 	var key: String = left + right
 	return key if PAIRS.has(key) else right + left
+
+
+static func evolution_label(key: String, chips: Array[String]) -> String:
+	var branch: Dictionary = EVOLUTION_BRANCHES.get(key, {})
+	if not branch.is_empty() and branch.chip in chips:
+		return branch.name
+	return ""
 
 
 static func stamps(save: Dictionary) -> Array[String]:

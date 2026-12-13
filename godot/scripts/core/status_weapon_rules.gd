@@ -40,6 +40,21 @@ static func tick(model: RunSimulation, enemy: Dictionary) -> void:
 			enemy.erase(key)
 
 
+static func spread_frost(model: RunSimulation, source: Dictionary) -> void:
+	var remaining: int = 2
+	var center := Vector2(source.x, source.y)
+	for enemy: Dictionary in model.enemies:
+		if not enemy.active or enemy.id == source.id:
+			continue
+		var offset := Vector2(enemy.x, enemy.y) - center
+		if offset.length_squared() > 86 * 86 or not model.has_line_of_sight(center.x, center.y, enemy.x, enemy.y):
+			continue
+		model.relay.effects.apply_chill(model, enemy, 0.85, 0.7)
+		remaining -= 1
+		if remaining == 0:
+			break
+
+
 static func _chain(model: RunSimulation, initial: Dictionary, weapon: Dictionary, amount: float, jumps: int) -> void:
 	var seen: Dictionary = {initial.id: true}
 	var point := Vector2(initial.x, initial.y)

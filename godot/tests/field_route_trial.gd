@@ -25,6 +25,8 @@ func _run() -> void:
 					print("FIELD_ROUTE " + JSON.stringify(row))
 			else:
 				for weapon: String in STARTERS:
+					if "--representative" in args and weapon != STARTERS[0]:
+						continue
 					assert(catalog.find("weapons", weapon) != null, weapon)
 					for profile: String in ["extract", "boss"]:
 						var row: Dictionary = await _trial(catalog, map_id, seed_value, weapon, profile, 360)
@@ -39,8 +41,9 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 		model = BaselineCadence.new(catalog, catalog.default_save.duplicate(true))
 	else:
 		model = RunSimulation.new(catalog, catalog.default_save.duplicate(true))
+	var review_upgrades: bool = "--review-upgrades" in OS.get_cmdline_user_args()
 	model.start_run({"mapId": map_id, "seed": seed_value, "weaponId": weapon,
-		"contract": "standard", "fieldOperation": true, "tutorial": false})
+		"contract": "standard", "fieldOperation": true, "tutorial": false, "reviewUpgrades": review_upgrades})
 	var circular: bool = profile in ["circle", "threat-only"]
 	if profile == "threat-only":
 		model.release_entities()
@@ -48,7 +51,7 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 		model.random = RandomStream.new(seed_value)
 		model.spawn_enemy("drifter", float(model.run.player.x) + 220, model.run.player.y)
 		model.rebuild_enemy_grid()
-	model.relay.automatic = true
+	model.relay.automatic = "--manual" not in OS.get_cmdline_user_args()
 	var op: FieldOperation = model.field_operation
 	var navigation := FlowNavigation.new({"worldSize": model.world_size, "obstacles": model.obstacles}, 48, 18)
 	var player: Dictionary = model.run.player
@@ -67,6 +70,8 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 	var hurt_after_pick: int = 0
 	var quick_choices: int = 0
 	var dashes: int = 0
+	var dash_attempts: int = 0
+	var full_idle: float = 0.0
 	var shops: int = 0
 	var boss_at: float = -1
 	var offered_exit: bool = false
@@ -103,8 +108,9 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 			if profile == "extract" and op.can_extract(model):
 				model.interact()
 				exit_attempts += 1
-			if duration > 120 and not near.is_empty() and not op.contains_player(model) and model.relay.dash(model):
-				dashes += 1
+			if duration > 120 and not near.is_empty() and not op.contains_player(model):
+				dash_attempts += 1
+				dashes += int(model.relay.dash(model))
 			if duration > 120 and now - last_shop >= 20 and float(model.run.scrap) >= 16:
 				var stock: Dictionary = model.arsenal.state(model, player.weaponId)
 				if stock.canUpgrade and model.field_market.open(model):
@@ -112,6 +118,11 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 						shops += 1
 					model.field_market.close(model)
 					last_shop = now
+		if model.relay.charge >= 100:
+			full_idle += STEP
+			if (not model.relay.automatic and not model.relay.queued and step % 8 == 0
+					and not model.nearest_enemy(position.x, position.y, 245).is_empty()):
+				model.relay.request_swap(model)
 		model.set_input({"moveX": direction.x, "moveY": direction.y})
 		model.tick(STEP)
 		for event: Dictionary in model.drain_events():
@@ -132,7 +143,10 @@ func _trial(catalog: GameCatalog, map_id: String, seed_value: int, weapon: Strin
 		"beaconCalibrated": snappedf(op.calibrated_at, 0.01), "exitAvailable": offered_exit,
 		"exitAttempts": exit_attempts, "extracted": op.extracted, "bossAt": snappedf(boss_at, 0.01),
 		"bossesDefeated": model.run.bossesDefeated, "chips": model.relay.chips, "releases": model.relay.releases,
-		"kills": model.run.kills, "dashes": dashes, "shops": shops, "outcome": model.run.result}
+		"kills": model.run.kills, "dashes": dashes, "dashAttempts": dash_attempts, "shops": shops,
+		"fullEnergySeconds": snappedf(full_idle, 0.01), "outcome": model.run.result}
+	if review_upgrades:
+		result["upgradeChoices"] = model.upgrade_review
 	model.release_entities()
 	return result
 

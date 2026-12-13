@@ -17,6 +17,7 @@ var controls := GameInput.new()
 var _qa_capture: bool = false
 var _is_quitting: bool = false
 var _pause_settings_open: bool = false
+var _review_upgrades: bool = false
 
 
 func _ready() -> void:
@@ -28,6 +29,8 @@ func _ready() -> void:
 		return
 	var arguments: PackedStringArray = OS.get_cmdline_user_args()
 	var test_mode: bool = "--qa-ui" in arguments or "--qa-play" in arguments or "--qa-smoke" in arguments or "--qa-package" in arguments or "--qa-map-review" in arguments
+	_review_upgrades = "--qa-review-upgrades" in arguments
+	test_mode = test_mode or _review_upgrades
 	session = GameSession.new(catalog, QaStorage.new() if test_mode else null)
 	assets = AssetStore.new(catalog)
 	menu = MenuView.new()
@@ -230,6 +233,7 @@ func _start_run(options: Dictionary = {}) -> void:
 	world.configure(simulation, assets, map)
 	world.footfall.connect(audio.footfall)
 	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true, "contract": session.contract,
+		"reviewUpgrades": _review_upgrades,
 		"tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
 	run_options.merge(options, true)
 	simulation.start_run(run_options)
@@ -266,6 +270,9 @@ func _show_state() -> void:
 		return
 	if session.screen != simulation.screen and simulation.screen in [GameSession.Screen.RESULT_WIN, GameSession.Screen.RESULT_LOSE]:
 		session.store.persist()
+		if _review_upgrades:
+			print("FIELD_UPGRADES " + JSON.stringify({"map": simulation.run.mapId, "contract": simulation.relay.mode,
+				"seconds": simulation.run.elapsed, "outcome": simulation.run.result, "choices": simulation.upgrade_review}))
 	session.screen = simulation.screen
 	controls.reset()
 	menu.visible = false
@@ -384,7 +391,7 @@ func _handle_action(command: String) -> void:
 			simulation.relay.reroll(simulation)
 		"relayAuto":
 			if simulation.screen in [GameSession.Screen.RELAY, GameSession.Screen.RUNNING]:
-				simulation.relay.automatic = not simulation.relay.automatic
+				simulation.relay.toggle_automatic(simulation)
 		"deploy":
 			simulation.structures.begin(simulation)
 		"cancelPlacement":

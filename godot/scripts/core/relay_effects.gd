@@ -10,14 +10,16 @@ func tick(model: RunSimulation) -> void:
 	for i: int in range(_pending.size() - 1, -1, -1):
 		if float(_pending[i].at) <= elapsed:
 			var task: Dictionary = _pending.pop_at(i)
-			_cast(model, task.key, task.power, task.repeat)
+			_cast(model, task.key, task.power, task.repeat, task.evolved, task.specialized)
 
 
 func trigger(model: RunSimulation, key: String, echo: bool) -> void:
 	var power: float = float(model.run.player.damageMultiplier) * (1.0 + 0.055 * float(model.run.player.level))
-	_cast(model, key, power, false)
+	var evolved: bool = int(model.relay.counts.get(key, 0)) >= RelayRules.EVOLVE_AT
+	var specialized: bool = evolved and not RelayRules.evolution_label(key, model.relay.chips).is_empty()
+	_cast(model, key, power, false, evolved, specialized)
 	if echo:
-		_queue(model, key, power * 0.5, 0.8, false)
+		_queue(model, key, power * 0.5, 0.8, false, evolved, specialized)
 
 
 func burst(model: RunSimulation, center: Vector2, stationary: bool) -> void:
@@ -25,46 +27,54 @@ func burst(model: RunSimulation, center: Vector2, stationary: bool) -> void:
 	_ring(model, center, 145 if stationary else 92, damage, "82e0fa" if stationary else "ffc377", 0.9 if stationary else 0.0)
 
 
-func _queue(model: RunSimulation, key: String, power: float, delay: float, repeated: bool) -> void:
-	_pending.append({"key": key, "power": power, "at": float(model.run.elapsed) + delay, "repeat": repeated})
+func _queue(model: RunSimulation, key: String, power: float, delay: float,
+		repeated: bool, evolved: bool, specialized: bool) -> void:
+	_pending.append({"key": key, "power": power, "at": float(model.run.elapsed) + delay,
+		"repeat": repeated, "evolved": evolved, "specialized": specialized})
 
 
-func _cast(model: RunSimulation, key: String, power: float, repeated: bool) -> void:
+func _cast(model: RunSimulation, key: String, power: float, repeated: bool,
+		evolved: bool, specialized: bool) -> void:
 	var player: Dictionary = model.run.player
 	var origin := Vector2(player.x, player.y)
 	var color: String = RelayRules.PAIRS[key][4]
-	var evolved: bool = int(model.relay.counts.get(key, 0)) >= RelayRules.EVOLVE_AT
 	match key:
 		"pp", "ep":
-			_arc(model, origin, key == "ep", power, color, evolved)
+			_arc(model, origin, key == "ep", power, color, evolved, specialized)
 			if key == "pp" and not repeated:
-				_queue(model, key, power, 0.22, true)
+				_queue(model, key, power, 0.22, true, evolved, false)
 		"ee":
 			_ring(model, origin, 195, 17 * power, color)
 			if not repeated:
 				for i: int in range(1, 6 if evolved else 4):
-					_queue(model, key, power, i * 0.42, true)
+					_queue(model, key, power, i * 0.42, true, evolved, false)
 		"mm":
 			model.relay.add_guard()
 			_ring(model, origin, 240 if evolved else 184, 52 * power, color, 1.2 if evolved else 0.0, 195)
 		"mp":
 			var cleared: int = 0
+			var radius: float = 300.0 if specialized else 240.0
 			for shot: Dictionary in model.enemy_shots:
-				if shot.active and origin.distance_squared_to(Vector2(shot.x, shot.y)) <= 240 * 240:
+				if shot.active and origin.distance_squared_to(Vector2(shot.x, shot.y)) <= radius * radius:
 					model.projectile_pool.release(shot)
 					cleared += 1
-			if evolved and cleared > 0:
+			if evolved and not specialized and cleared > 0:
 				model.relay.add_guard()
-			_ring(model, origin, 240, (34 + 8 * mini(cleared, 8)) * power, color, 0, 145)
+			var strength: float = 0.7 if specialized else 1.0
+			_ring(model, origin, radius, (34 + 8 * mini(cleared, 8)) * power * strength, color, 0, 145)
 		"em":
-			var hits: int = _ring(model, origin, 205, 28 * power, color, 2.7)
-			player.hp = minf(player.maxHp, float(player.hp) + mini(hits, 8 if evolved else 5) * 2)
+			var hits: int = _ring(model, origin, 260 if specialized else 205, 28 * power,
+				color, 4.0 if specialized else 2.7)
+			var heal_targets: int = 4 if specialized else 8 if evolved else 5
+			player.hp = minf(player.maxHp, float(player.hp) + mini(hits, heal_targets) * 2)
 
 
-func _arc(model: RunSimulation, origin: Vector2, chain: bool, power: float, color: String, evolved: bool) -> void:
+func _arc(model: RunSimulation, origin: Vector2, chain: bool, power: float,
+		color: String, evolved: bool, specialized: bool) -> void:
 	var seen: Dictionary = {}
 	var point: Vector2 = origin
-	for i: int in range(7 if chain else 6 if evolved else 4):
+	var limit: int = (3 if specialized else 7) if chain else (6 if evolved else 4)
+	for i: int in range(limit):
 		var target: Dictionary = {}
 		var best: float = 210 * 210 if chain and i > 0 else 490 * 490
 		for enemy: Dictionary in model.enemies:
@@ -79,9 +89,12 @@ func _arc(model: RunSimulation, origin: Vector2, chain: bool, power: float, colo
 		seen[target.id] = true
 		var end := Vector2(target.x, target.y)
 		model.push_event("weaponArc", {"fromX": point.x, "fromY": point.y, "x": end.x, "y": end.y, "color": color})
-		if chain and evolved:
+		if chain and evolved and not specialized:
 			apply_chill(model, target, 1.6, 0.55)
 		_hit(model, target, end - point, (46 if chain else 31) * power, 28)
+		if specialized and i == 0 and target.active:
+			model.push_event("weaponArc", {"fromX": end.x, "fromY": end.y, "x": point.x, "y": point.y, "color": color})
+			_hit(model, target, end - point, 38 * power, 0)
 		if chain:
 			point = end
 
