@@ -7,7 +7,7 @@ const WAVE_SECONDS: float = 45.0
 
 static func completed_waves(save: Dictionary, run: Dictionary = {}) -> int:
 	var seconds: float = float(save.get("bestTime", 0))
-	if bool(run.get("endless", false)):
+	if bool(run.get("endless", false)) and run.get("rule") != "station":
 		seconds = maxf(seconds, float(run.get("elapsed", 0)))
 	return maxi(0, floori(seconds / WAVE_SECONDS))
 

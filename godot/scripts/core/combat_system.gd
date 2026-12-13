@@ -37,6 +37,13 @@ func fire_weapon(model: RunSimulation, aim_x: float, aim_y: float) -> void:
 		mechanic.pierceBonus += 2
 		mechanic.procLabel = "重齿连发"
 	mechanic["buildPath"] = BuildPaths.charge(model, weapon, mechanic)
+	if model.field_styles and is_inf(target_distance) and weapon.id in ["breaker_shotgun", "ember_sprayer"]:
+		for candidate: Dictionary in model.enemies:
+			var offset := Vector2(candidate.x - player.x, candidate.y - player.y)
+			if candidate.active and offset.length() <= 155 and offset.normalized().dot(Vector2(aim_x, aim_y)) > 0.85 and model.has_line_of_sight(player.x, player.y, candidate.x, candidate.y):
+				target_distance = offset.length()
+				break
+	RunSimulation.Styles.tune(model, weapon.id, mechanic, target_distance)
 	var compact: Dictionary = WeaponRules.compact_shot_pose(player, aim_x, aim_y, model.catalog)
 	if weapon.has("attackType"):
 		model.weapons.fire(model, weapon, aim_x, aim_y, compact, refit, mechanic)
@@ -98,6 +105,8 @@ func commit_attack(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y
 			or (mechanic.procLabel != null and float(mechanic.damageMultiplier) >= 1.25),
 		"muzzleX": compact.get("muzzleX"), "muzzleY": compact.get("muzzleY"),
 		"gripX": compact.get("anchorX"), "gripY": compact.get("anchorY")})
+	if mechanic.get("signature", false):
+		model.push_event("signature", {"id": weapon.id, "x": player.x, "y": player.y, "angle": atan2(aim_y, aim_x)})
 	var path: String = str(mechanic.get("buildPath", ""))
 	if not path.is_empty() and spawned > 0:
 		model.push_event("buildStrike", {"path": path, "color": BuildPaths.PATHS[path].color,
@@ -167,7 +176,7 @@ func update_enemies(model: RunSimulation, delta: float) -> void:
 		EnemyBrain.steer(enemy, goal, navigation, model.catalog.metadata.enemyRoleProfiles,
 			model.catalog.metadata.navigationRoleWeights, _steering)
 		var profile: Dictionary = model.catalog.metadata.enemyRoleProfiles.get(enemy.role, {})
-		var speed: float = float(enemy.speed)
+		var speed: float = 0.0 if model.district.source_id == enemy.id else float(enemy.speed)
 		if float(enemy.get("chillUntil", 0)) > float(model.run.elapsed):
 			speed *= float(enemy.get("chillFactor", 1))
 		if enemy.role != "buffer" and _has_buff(enemy):

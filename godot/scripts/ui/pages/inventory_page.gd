@@ -251,7 +251,7 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 			13, rect.size.x - 28, RadioPaint.PAPER_LIGHT, "left", 700)
 	elif not compact and entry.kind == "weapon":
 		var specialty: Dictionary = MasteryRules.SPECIALTIES.get(entry.id, {})
-		view.fonts.fit(view, specialty.get("description", item.description), Vector2(rect.position.x + 14, rect.position.y + 128),
+		view.fonts.fit(view, specialty.get("description", RunSimulation.Styles.TRAITS[entry.id][1]), Vector2(rect.position.x + 14, rect.position.y + 128),
 			13, rect.size.x - 28, RadioPaint.MUTED, "left", 700, 11)
 	var worn: Dictionary = ItemPresentation.wearing(view.session, entry.kind, item)
 	var note: String = "当前槽位为空"
