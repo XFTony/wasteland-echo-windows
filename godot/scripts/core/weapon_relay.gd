@@ -99,7 +99,15 @@ func tick(model: RunSimulation, delta: float) -> void:
 
 
 func check_draft(model: RunSimulation) -> void:
-	if not enabled or not model.can_show_draft() or float(model.run.elapsed) < next_time():
+	if not enabled or not model.can_show_draft():
+		return
+	if model.station != null:
+		var awards: Array[int] = [0, 1, 2, 4]
+		if draft >= awards.size() or model.station.index < awards[draft]:
+			return
+		if model.station.index == awards[draft] and not model.station.cleared:
+			return
+	elif float(model.run.elapsed) < next_time():
 		return
 	if model.run.placement != null:
 		return
@@ -349,6 +357,8 @@ func settle(model: RunSimulation) -> void:
 	var collected: Array[String] = RelayRules.stamps(save)
 	collected.append_array(stamps)
 	save["relayStamps"] = collected
+	if model.station != null:
+		return
 	var map_id: String = model.run.mapId
 	var seconds: int = floori(float(model.run.elapsed))
 	new_record = seconds > RelayRules.record(save, map_id, mode)

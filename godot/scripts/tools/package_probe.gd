@@ -74,6 +74,11 @@ func run(game: Node) -> void:
 			_failures.append("Packed map failed combat: " + id)
 		maps += 1
 		await get_tree().process_frame
+	session.station = true
+	game.call("_start_run", {"seed": 728, "tutorial": false})
+	var station_model: RunSimulation = game.get("simulation")
+	if station_model.station == null or station_model.enemies.size() != 5 or station_model.run.rule != "station":
+		_failures.append("Station entry or room population missing")
 	game.call("_return_to_menu")
 	audio.shutdown()
 	game.queue_free()

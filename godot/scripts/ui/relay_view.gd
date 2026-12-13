@@ -105,7 +105,7 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 		label = weapon.name
 		tint = Color(data[4])
 		subtitle = "%s · %s" % [RelayRules.PAIR_USE[combo], data[0]]
-		style = str(weapon.description).split("；")[0]
+		style = str(RunSimulation.Styles.TRAITS[id][1]) if view.model.field_styles else str(weapon.description).split("；")[0]
 	else:
 		data = RelayRules.CHIPS[id]
 		label = data[0]
@@ -154,7 +154,7 @@ static func hud(view: BattleView) -> void:
 	if relay.spare.is_empty():
 		if relay.draft == 0:
 			RadioPaint.surface(view, Rect2(corner + Vector2(0, 41), Vector2(235, 32)))
-			fonts.text(view, "副武器送达  /  %d 秒" % maxi(0, ceili(relay.next_time() - view.model.run.elapsed)),
+			fonts.text(view, "清空首室后配发副武器" if view.model.station != null else "副武器送达  /  %d 秒" % maxi(0, ceili(relay.next_time() - view.model.run.elapsed)),
 				corner + Vector2(12, 57), 13, TINT, "left", 900)
 		return
 	var key: String = relay.key(view.model)

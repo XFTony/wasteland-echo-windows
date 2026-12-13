@@ -299,6 +299,9 @@ func _build_deployment() -> void:
 	var margin: Vector2 = layout.margin
 	add_action_button("back", "返回营地", Rect2(size.x - margin.x - (94 if compact else 142),
 		margin.y + (3 if compact else 9), 94 if compact else 142, 31 if compact else 48))
+	add_action_button("switchMode", "切换到无限模式" if session.station else "切换到关卡模式",
+		Rect2(size.x - margin.x - (427 if compact else 570), margin.y + (3 if compact else 9),
+			150 if compact else 200, 31 if compact else 48), true)
 	add_action_button("relayArchive", "接力图鉴  %d / 6" % RelayRules.stamps(session.save_data).size(),
 		Rect2(size.x - margin.x - (267 if compact else 356), margin.y + (3 if compact else 9),
 			160 if compact else 198, 31 if compact else 48))
@@ -323,6 +326,10 @@ func _build_deployment() -> void:
 	var arrow: float = maxf(27 if compact else 38, minf(34 if compact else 48, selector_height * 0.34))
 	var arrow_y: float = content_y + (selector_height - arrow) / 2 + (3 if compact else 7)
 	var pad: float = 12 if compact else 22
+	if session.station:
+		add_action_button("deploy", "进入关卡 · 地下中继站", Rect2(right.position.x,
+			right.end.y - (45 if compact else 68), right.size.x, 45 if compact else 68), true)
+		return
 	var previous: RadioButton = add_action_button("mapPrev", "‹", Rect2(right.position.x + pad, arrow_y, arrow, arrow))
 	var next: RadioButton = add_action_button("mapNext", "›", Rect2(right.end.x - pad - arrow, arrow_y, arrow, arrow))
 	previous.caption_size = maxf(18, arrow * 0.62)
@@ -330,7 +337,7 @@ func _build_deployment() -> void:
 	var contract_y: float = content_y + selector_height + gap
 	add_action_button("contract", "切换委托  ›", Rect2(right.end.x - 160, contract_y, 138, 34))
 	var readout_y: float = content_y + selector_area + gap * 3
-	add_action_button("deploy", "进入地图 · 连续生存", Rect2(right.position.x,
+	add_action_button("deploy", "进入无限模式", Rect2(right.position.x,
 		readout_y + (34 if compact else 76) + gap, right.size.x, 42 if compact else 68), true)
 
 
@@ -342,7 +349,7 @@ func _draw_deployment() -> void:
 		Color(0.055, 0.051, 0.039, 0.9))
 	fonts.title(self, "作战部署", margin + Vector2(14 if compact else 24,
 		float(layout.header) * 0.42), 25 if compact else 43)
-	fonts.fit(self, Story.note(session.selected("Map"), 0), margin + Vector2(15 if compact else 26,
+	fonts.fit(self, "关卡模式 · 地下中继站" if session.station else Story.note(session.selected("Map"), 0), margin + Vector2(15 if compact else 26,
 		float(layout.header) * 0.8), 10 if compact else 12, 247 if compact else 460, RadioPaint.PAPER, "left", 600)
 	var left: Rect2 = layout.left
 	var right: Rect2 = layout.right
@@ -356,16 +363,19 @@ func _draw_deployment() -> void:
 	var selector_area: float = content_height - (34 if compact else 76) - (42 if compact else 68)
 	selector_area -= (14 if compact else 25) + gap * 5
 	var selector_height: float = selector_area * 0.44
+	if session.station:
+		_station_brief(right, compact)
+		return
 	var map: Dictionary = session.catalog.parameters("maps", session.selected("Map"))
 	var photo := Rect2(right.position.x + 8, y + 6, right.size.x - 16, selector_height - 12)
 	RadioPaint.surface(self, photo.grow(4), true)
 	RadioPaint.horizon(self, photo, session.selected("Map"))
 	RadioPaint.paper_clip(self, Vector2(photo.end.x - 53, photo.position.y - 4))
-	fonts.text(self, "战区地图", Vector2(right.position.x + (12 if compact else 22),
+	fonts.text(self, "无限模式", Vector2(right.position.x + (12 if compact else 22),
 		y + (13 if compact else 22)), 11 if compact else 13, RadioPaint.WHITE, "left", 900)
 	fonts.fit(self, map.name, Vector2(right.get_center().x, y + selector_height * (0.48 if compact else 0.46)),
 		19 if compact else 28, right.size.x - 160, RadioPaint.WHITE, "center", 900, 12)
-	fonts.fit(self, map.description, Vector2(right.get_center().x, y + selector_height * 0.75),
+	fonts.fit(self, RunSimulation.Styles.DISTRICTS[session.selected("Map")], Vector2(right.get_center().x, y + selector_height * 0.75),
 		10 if compact else 13, right.size.x - 145, RadioPaint.PAPER, "center", 700, 10)
 	var detail_y: float = y + selector_height + gap
 	var text_x: float = right.position.x + (18 if compact else 30)
@@ -396,6 +406,31 @@ func _draw_deployment() -> void:
 			10 if compact else 12, RadioPaint.MUTED, "left", 900)
 		fonts.text(self, values[index], Vector2(x, readout_y + (24 if compact else 52)),
 			13 if compact else 18, RadioPaint.PAPER, "left", 900)
+
+
+func _station_brief(rect: Rect2, small: bool) -> void:
+	var sheet := Rect2(rect.position + Vector2(12, 12), rect.size - Vector2(24, 76 if small else 105))
+	RadioPaint.surface(self, sheet, true, true)
+	RadioPaint.paper_clip(self, sheet.position + Vector2(30, -3), 35)
+	var p := sheet.position + Vector2(22, 0)
+	fonts.text(self, "地下中继站", p + Vector2(0, 36), 24 if small else 32, RadioPaint.INK, "left", 900)
+	fonts.text(self, "通关 %d 次" % int(session.save_data.get("stationWins", 0)),
+		Vector2(sheet.end.x - 24, p.y + 36), 14, RadioPaint.ORANGE, "right", 900)
+	var last := Vector2.ZERO
+	for i: int in range(6):
+		var cell: Vector2 = RunSimulation.Station.ROUTE[i]
+		var at := sheet.position + Vector2(sheet.size.x * (0.18 + cell.x * 0.32), sheet.size.y * (0.29 + cell.y * 0.24))
+		if i > 0:
+			var span: Vector2 = last.direction_to(at) * Vector2(67, 25)
+			draw_dashed_line(last + span, at - span, Color("785337"), 4, 7)
+		last = at
+		var tile := Rect2(at - Vector2(66, 24), Vector2(132, 48))
+		RadioPaint.surface(self, tile, false, true, false, Color("853e26") if i == 5 else Color("37392a"))
+		fonts.fit(self, "%02d  %s" % [i + 1, RunSimulation.Station.NAMES[i]], at, 15, 120, RadioPaint.WHITE, "center", 900)
+	for i: int in range(3):
+		var line: String = ["清场领奖开闸，沿箭头前进，避开橙色泄压带。", "站圈供电 4 秒，医务室选择急救或增伤。", "击败总控室首领及守卫通关 · 双武器接力"][i]
+		fonts.fit(self, line, p + Vector2(0, sheet.size.y * (0.71 + i * 0.095)), 14 if small else 17,
+			sheet.size.x - 46, RadioPaint.INK, "left", 700)
 
 
 func _build_shop() -> void:
