@@ -4,6 +4,12 @@ extends Control
 
 const Story = preload("res://scripts/presentation/field_story.gd")
 
+const CREW_TACTICS: Dictionary = {
+	"ranger": "巡线 · 拉开敌群，用远距锁定清出前路",
+	"mechanic": "拾荒 · 沿补给搜集，回站调校或布置塔台",
+	"bulwark": "守圈 · 贴圈边迎击，利用护甲争取退路",
+}
+
 var session: GameSession
 var assets: AssetStore
 var fonts: UiFonts
@@ -365,7 +371,7 @@ func _draw_deployment() -> void:
 	var text_x: float = right.position.x + (18 if compact else 30)
 	var contract: Array = RelayRules.CONTRACTS[session.contract]
 	fonts.title(self, contract[0], Vector2(text_x, detail_y + 18), 19 if compact else 27)
-	var lines: Array[String] = [contract[1], "移动避敌 · 自动射击 · 交易站可换装",
+	var lines: Array[String] = [contract[1], CREW_TACTICS[session.selected("Hero")],
 		"%d 秒后守信标 · 领币并解锁二选一补给" % FieldOperation.SIGNAL_AT,
 		"%d:%02d 后可回信标撤离，也可继续战斗" % [floori(FieldOperation.EXTRACTION_AT / 60), int(FieldOperation.EXTRACTION_AT) % 60]]
 	for index: int in range(lines.size()):

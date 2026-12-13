@@ -4,6 +4,12 @@ extends RefCounted
 
 const THRESHOLDS: Array[int] = [0, 50, 140, 280, 480, 750, 1100, 1550, 2100, 2800]
 const EVOLUTION_SUPPLY_COPPER: int = 200
+const SUPPLY_ID: String = "evolution_supply"
+const SPECIALTIES: Dictionary = {
+	"ratchet_crossbow": {"name": "重齿连发", "description": "四拍稳压的弩矢多穿透 2 个目标"},
+	"frost_projector": {"name": "冷凝外溢", "description": "再次命中冰缓目标时，使附近至多 2 个敌人短暂冰缓"},
+	"rust_cleaver": {"name": "反手劈", "description": "挡弹后下一斧的起手最多缩短 0.08 秒"},
+}
 
 
 static func rewards_for_weapon(catalog: GameCatalog, id: String) -> Array[Dictionary]:
@@ -13,13 +19,21 @@ static func rewards_for_weapon(catalog: GameCatalog, id: String) -> Array[Dictio
 		if bool(definition.get("evolutionAccess", false)) and catalog.metadata.masteryEvolutionRewards.get(id, []).is_empty():
 			reward = definition.duplicate(true)
 			# A separate claim also compensates saves that already claimed the former empty reward.
-			reward.id = "evolution_supply"
+			reward.id = SUPPLY_ID
 			reward.name = "精通补给"
 			reward.description = "获得 %d 铜币" % EVOLUTION_SUPPLY_COPPER
 			reward.evolutionAccess = false
 			reward["copper"] = EVOLUTION_SUPPLY_COPPER
+			if SPECIALTIES.has(id):
+				var specialty: Dictionary = SPECIALTIES[id]
+				reward.name = specialty.name
+				reward.description = "%s · 补给 %d 铜币" % [specialty.description, EVOLUTION_SUPPLY_COPPER]
 		rewards.append(reward)
 	return rewards
+
+
+static func specialty_active(save: Dictionary, id: String) -> bool:
+	return SPECIALTIES.has(id) and id + ":" + SUPPLY_ID in save.claimedMasteryRewards
 
 
 static func level_for_experience(experience: float) -> int:

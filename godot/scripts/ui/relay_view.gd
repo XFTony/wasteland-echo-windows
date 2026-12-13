@@ -92,6 +92,7 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 	var tint: Color
 	var subtitle: String
 	var style: String = ""
+	var branch: Dictionary = {}
 	var p: Vector2 = rect.position + Vector2(16, 0)
 	var width: float = rect.size.x - 32
 	if gun:
@@ -111,6 +112,9 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 		tag = data[1]
 		tint = Color("ff9b79") if tag == "风险" else TINT
 		subtitle = "战地芯片  /  " + tag
+		var current: Dictionary = RelayRules.EVOLUTION_BRANCHES.get(view.model.relay.key(view.model), {})
+		if rect.size.y >= 300 and current.get("chip", "") == id:
+			branch = current
 	RadioPaint.surface(view, rect, true, true, false, Color("d9c8a2"))
 	var image_area := Rect2(p.x - 4, p.y + 12, width + 8, 111)
 	RadioPaint.surface(view, image_area, false, false, false, Color("222820"))
@@ -133,7 +137,12 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 	fonts.fit_ellipsized(view, subtitle, p + Vector2(0, 187 if gun else 175), 14, width, Color("744325"), 900)
 	view.draw_line(p + Vector2(0, 201), p + Vector2(width, 201), Color("a98e63"))
 	for line: int in range(2):
-		fonts.fit_ellipsized(view, data[line + 2], p + Vector2(0, 221 + line * 22), 13, width, RadioPaint.INK, 800)
+		var y: float = 221 + line * 22 if branch.is_empty() else 216 + line * 17
+		fonts.fit_ellipsized(view, data[line + 2], p + Vector2(0, y), 13, width, RadioPaint.INK, 800)
+	if not branch.is_empty():
+		fonts.fit_ellipsized(view, "6 次接力 · " + str(branch.name), p + Vector2(0, 250),
+			12, width, Color("744325"), 900)
+		fonts.fit_ellipsized(view, branch.detail, p + Vector2(0, 265), 11, width, RadioPaint.INK, 700)
 
 
 static func hud(view: BattleView) -> void:
@@ -160,17 +169,21 @@ static func hud(view: BattleView) -> void:
 	RadioPaint.surface(view, Rect2(corner + Vector2(214, 7), Vector2(68, 24)), false, false, false, Color("3c4b40"))
 	fonts.text(view, mode_label + " ⇄", corner + Vector2(248, 19), 12, tint, "center", 800)
 	var status: String = "已就绪" if ready else "%d%%" % floori(relay.charge)
-	if relay.queued:
-		status = "待切换"
+	var queued_status: String = relay.queue_status(view.model.run.elapsed)
+	if not queued_status.is_empty():
+		status = queued_status
 	elif relay.just_released(view.model):
 		status = "已发动"
 	var count: int = int(relay.counts.get(key, 0))
 	var badge: String = "已进化" if count >= RelayRules.EVOLVE_AT else "进化 %d/%d" % [count, RelayRules.EVOLVE_AT]
+	var branch_label: String = RelayRules.evolution_label(key, relay.chips)
+	if count >= RelayRules.EVOLVE_AT and not branch_label.is_empty():
+		badge = branch_label
 	if relay.guards > 0:
 		badge = "盾%d · " % relay.guards + badge
-	if count == RelayRules.EVOLVE_AT and relay.just_released(view.model):
+	if queued_status.is_empty() and count == RelayRules.EVOLVE_AT and relay.just_released(view.model):
 		status = "进化"
-	fonts.text(view, "%s · %s" % [pair[0], status], corner + Vector2(12, 43), 13, tint, "left", 900)
+	fonts.fit_ellipsized(view, "%s · %s" % [pair[0], status], corner + Vector2(12, 43), 13, 180, tint, 900)
 	fonts.text(view, badge, corner + Vector2(277, 43), 11, RadioPaint.MUTED, "right", 800)
 	view.draw_rect(Rect2(corner + Vector2(12, 59), Vector2(265, 5)), Color("455146"))
 	view.draw_rect(Rect2(corner + Vector2(12, 59), Vector2(2.65 * relay.charge, 5)), tint)
@@ -190,10 +203,12 @@ static func hud(view: BattleView) -> void:
 		UpgradeGlyph.paint_in_region(view, view.model.catalog, RelayRules.CHIPS[relay.chips[i]][4],
 			Rect2(corner + Vector2(300 + i * 38, 44), Vector2(33, 33)))
 	var hint: String = relay.energy_hint(view.model.run.elapsed)
-	if not hint.is_empty():
+	if relay.queued or not hint.is_empty():
 		var words: String = "%s 闪避耗 30 · 与接力共用能量" % dash_shortcut(view)
 		if hint == "full":
 			words = "满 100 靠近敌人自动接力" if relay.automatic else "满 100 按 %s 换装触发接力" % shortcut(view)
+		if relay.queued:
+			words = "收招后换装 · 再按 %s 可取消" % shortcut(view)
 		RadioPaint.surface(view, Rect2(corner + Vector2(0, -28), Vector2(290, 24)), false, false, false, Color("182622"))
 		fonts.fit_ellipsized(view, words, corner + Vector2(10, -16), 11, 270, RadioPaint.PAPER, 800)
 
@@ -230,8 +245,12 @@ static func archive(view: MenuView) -> void:
 		for line: int in range(2):
 			fonts.fit(view, data[line + 2], p + Vector2(0, height * (0.49 + line * 0.15)), 13, width - 30, RadioPaint.INK, "left", 700)
 		view.draw_line(Vector2(p.x, rect.end.y - 37), rect.end - Vector2(15, 37), RadioPaint.PAPER_EDGE)
-		fonts.fit(view, "进化 · " + str(RelayRules.EVOLUTIONS[key]), p + Vector2(0, height - 21),
+		var branch: Dictionary = RelayRules.EVOLUTION_BRANCHES.get(key, {})
+		fonts.fit(view, "进化 · " + str(RelayRules.EVOLUTIONS[key]), p + Vector2(0, height - (21 if branch.is_empty() else 25)),
 			12, width - 30, ink, "left", 900)
+		if not branch.is_empty():
+			var chip: Array = RelayRules.CHIPS[branch.chip]
+			fonts.fit_ellipsized(view, "%s → %s" % [chip[0], branch.name], p + Vector2(0, height - 10), 10, width - 30, ink, 800)
 		if view.gesture == "page" and view.motion < 1:
 			RadioPaint.fold(view, rect, 1.0 - view.motion)
 		i += 1

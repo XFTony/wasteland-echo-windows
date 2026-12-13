@@ -724,6 +724,9 @@ func _market_note() -> String:
 			continue
 		var item: Dictionary = card.item
 		if card.gun:
+			var preview: Dictionary = model.arsenal.relay_preview(model, item.id)
+			if not preview.is_empty() and preview.before != preview.after:
+				return "%s · 直接装备后：%s" % [item.name, _relay_pair_label(preview.after)]
 			return str(item.name) + "   /   " + " · ".join(ItemPresentation.weapon_summary(item))
 		return str(item.name) + "   /   " + str(item.detail)
 	return ""
@@ -850,22 +853,28 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 
 
 func _weapon_confirmation_layout() -> Dictionary:
-	var dimensions := Vector2(minf(760, size.x - 40), minf(420, size.y - 40))
-	var rect := Rect2((size - dimensions) / 2, dimensions)
 	var pending: Dictionary = model.run.fieldMarket.pendingWeaponChange
 	var warnings: Array[Dictionary] = model.arsenal.switch_warnings(model, pending.id)
-	var capacity: int = maxi(1, floori((dimensions.y - 200) / 44))
+	var pairing: Dictionary = model.arsenal.relay_preview(model, pending.id, pending.get("sellId", ""))
+	var height: float = clampf(270 + warnings.size() * 44, 270, 420)
+	var dimensions := Vector2(minf(760, size.x - 40), minf(height, size.y - 40))
+	var rect := Rect2((size - dimensions) / 2, dimensions)
+	var capacity: int = maxi(1, floori((dimensions.y - (220 if not pairing.is_empty() else 200)) / 44))
 	var pages: int = maxi(1, ceili(float(warnings.size()) / capacity))
 	var page: int = clampi(int(pending.page), 0, pages - 1)
 	return {"rect": rect, "warnings": warnings.slice(page * capacity, (page + 1) * capacity),
-		"page": page, "pages": pages, "pending": pending}
+		"page": page, "pages": pages, "pending": pending, "pairing": pairing}
+
+
+func _relay_pair_label(key: String) -> String:
+	return "无接力组合" if key.is_empty() else str(RelayRules.PAIRS[key][0])
 
 
 func _build_weapon_confirmation() -> void:
 	var data: Dictionary = _weapon_confirmation_layout()
 	var rect: Rect2 = data.rect
 	var width: float = minf(250, (rect.size.x - 68) / 2)
-	_button("arsenalCancel", "取消，保留当前武器", Rect2(rect.position.x + 24, rect.end.y - 62, width, 40), true)
+	_button("arsenalCancel", "取消 · 保留现有配装", Rect2(rect.position.x + 24, rect.end.y - 62, width, 40), true)
 	var current: Dictionary = model.arsenal.state(model, data.pending.id)
 	var caption: String = "确认购入 · %d币" % current.price if bool(data.pending.buying) else "确认切换武器"
 	if data.pending.has("sellId"):
@@ -874,7 +883,7 @@ func _build_weapon_confirmation() -> void:
 			var net: int = int(current.price) - credit
 			caption = "确认换购 · 支付%d币" % net if net >= 0 else "确认换购 · 找回%d币" % -net
 		else:
-			caption = "确认回收 · +%d币" % credit
+			caption = "确认回收 · +%d币" % credit if credit > 0 else "确认回收 · 无折抵"
 	_button("arsenalConfirm", caption, Rect2(rect.end.x - 24 - width, rect.end.y - 62, width, 40))
 	if int(data.pages) > 1:
 		_button("arsenalWarningPage:%d" % posmod(int(data.page) - 1, int(data.pages)), "‹ 上一页",
@@ -895,8 +904,9 @@ func _draw_weapon_confirmation() -> void:
 	fonts.fit(self, title, rect.position + Vector2(24, 30),
 		24, rect.size.x - 48, RadioPaint.PAPER_LIGHT, "left", 900, 16)
 	var subhead: String = "以下改件对新武器不完全适用" if not data.warnings.is_empty() else "当前改件可继续使用"
-	if data.pending.has("sellId"):
-		subhead = "回收已投入的部分拾荒币" if data.warnings.is_empty() else subhead
+	if data.pending.has("sellId") and data.warnings.is_empty():
+		var credit: int = model.arsenal.recycle_value(model, data.pending.sellId)
+		subhead = "回收可折抵 %d 拾荒币" % credit if credit > 0 else "本次回收无折抵"
 	fonts.fit(self, subhead + (" · %d/%d" % [int(data.page) + 1, data.pages] if int(data.pages) > 1 else ""),
 		rect.position + Vector2(24, 73), 14, rect.size.x - (250 if int(data.pages) > 1 else 48), RadioPaint.GOLD, "left", 800, 11)
 	for index: int in range(data.warnings.size()):
@@ -904,7 +914,17 @@ func _draw_weapon_confirmation() -> void:
 		var point: Vector2 = rect.position + Vector2(24, 108 + index * 44)
 		fonts.fit(self, "%s ×%d" % [warning.name, warning.level], point, 15, rect.size.x - 48, RadioPaint.PAPER_LIGHT, "left", 800, 11)
 		fonts.fit(self, warning.detail, point + Vector2(0, 20), 12, rect.size.x - 48, RadioPaint.PAPER, "left", 500, 10)
-	var reminder: String = "局内改件保留。被回收武器的升阶和调校随武器移除。" if data.pending.has("sellId") else "改件保留，装备适用武器即可再次触发对应效果。"
+	var reminder: String = "改件保留，装备适用武器即可再次触发对应效果。"
+	if data.pending.has("sellId"):
+		var sold: Dictionary = model.run.arsenal.get(data.pending.sellId, {})
+		reminder = "回收移除武器 %d 阶、调校 +%d · 局内改件保留" % [sold.get("tier", 1), sold.get("calibration", 0)]
+	if not data.pairing.is_empty():
+		var before: String = _relay_pair_label(data.pairing.before)
+		var after: String = _relay_pair_label(data.pairing.after)
+		var spare: String = "无副武器" if str(data.pairing.spare).is_empty() else str(model.catalog.parameters("weapons", data.pairing.spare).name)
+		var label: String = "%s → %s" % [before, after] if before != after else after
+		fonts.fit(self, "接力：%s · 副手：%s" % [label, spare], Vector2(rect.position.x + 24, rect.end.y - 117),
+			13, rect.size.x - 48, RadioPaint.GOLD, "left", 800, 10)
 	fonts.fit(self, reminder, Vector2(rect.position.x + 24, rect.end.y - 93),
 		12, rect.size.x - 48, RadioPaint.MUTED, "left", 600, 10)
 
@@ -1036,7 +1056,11 @@ func _draw_result() -> void:
 			float(data.leftW) * 0.52, RadioPaint.GOLD if index == 5 else RadioPaint.WHITE, "right", 900, 10)
 	if model.relay.enabled:
 		var next_y: float = float(data.bodyY) + float(data.bodyH) * 0.45
-		fonts.fit_ellipsized(self, RelayRules.suggestion(model.save), Vector2(float(data.rightX) + 14, next_y),
+		var suggestion: String = RelayRules.suggestion(model.save)
+		if not won and model.relay.releases == 0 and not model.relay.spare.is_empty():
+			var pair: Array = RelayRules.PAIRS[model.relay.key(model)]
+			suggestion = "下局满能换装 · 用「%s」%s" % [pair[0], RelayRules.PAIR_USE[model.relay.key(model)]]
+		fonts.fit_ellipsized(self, suggestion, Vector2(float(data.rightX) + 14, next_y),
 			11 if compact else 13 * visual, float(data.rightW) - 28, RelayView.TINT, 800)
 	fonts.text(self, "本局新增", Vector2(float(data.rightX) + 14, float(data.bodyY) + (19 if compact else 23 * visual)), 13 if compact else 16 * visual, accent, "left", 900)
 	var progression: Array[String] = []

@@ -102,7 +102,8 @@ func _test_mastery() -> void:
 		_check(rewards.size() == 1, id + " has one real level-six reward")
 		if _catalog.metadata.masteryEvolutionRewards.get(id, []).is_empty():
 			compensated += 1
-			_check(rewards[0].name == "精通补给" and int(rewards[0].copper) == 200, id + " shows a concrete fallback")
+			var name: String = MasteryRules.SPECIALTIES.get(id, {}).get("name", "精通补给")
+			_check(rewards[0].name == name and int(rewards[0].copper) == 200, id + " shows the current level-six reward")
 			_check(int(save.currencies.copper) == before + 200, id + " credits fallback currency")
 			save = _catalog.default_save.duplicate(true)
 			save.weaponMastery[id] = {"kills": 0, "runs": 1, "experience": 750, "level": 6}

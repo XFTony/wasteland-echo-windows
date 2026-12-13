@@ -50,8 +50,16 @@ func create_options(model: RunSimulation) -> Array[Dictionary]:
 	_fallback.clear()
 	for id: String in model.catalog.all("upgrades"):
 		var upgrade: Dictionary = model.catalog.parameters("upgrades", id)
-		if int(model.run.upgrades.get(id, 0)) >= int(upgrade.max) or not requirements_met(model, upgrade):
+		if int(model.run.upgrades.get(id, 0)) >= int(upgrade.max):
+			model.tally_upgrade(id, "maxed")
 			continue
+		if not requirements_met(model, upgrade):
+			if model.record_upgrade_choices:
+				var mastery_locked: bool = bool(upgrade.get("requires", {}).get("masteryUnlock", false)) and id not in model.save.unlockedEvolutions
+				var locked: bool = mastery_locked or not WorkshopRules.unlocked(upgrade, model.save, model.run)
+				model.tally_upgrade(id, "locked" if locked else "requirements")
+			continue
+		model.tally_upgrade(id, "eligible")
 		if bool(upgrade.get("fallback", false)):
 			_fallback.append(upgrade)
 		elif bool(upgrade.get("evolution", false)):
@@ -87,6 +95,7 @@ func create_options(model: RunSimulation) -> Array[Dictionary]:
 	var presented: Array[Dictionary] = []
 	var weapon: Dictionary = model.catalog.parameters("weapons", model.run.player.weaponId)
 	for original: Dictionary in choices:
+		model.tally_upgrade(original.id, "offered")
 		var option: Dictionary = original.duplicate(true)
 		option["preview"] = WorkshopRules.preview(option.id, model.run.player, model.run, weapon)
 		option.detail = WorkshopRules.detail(option, weapon)
@@ -139,6 +148,8 @@ func choose(model: RunSimulation, id: String) -> bool:
 	var level: int = int(model.run.upgrades.get(id, 0)) + 1
 	model.run.upgrades[id] = level
 	model.run.upgradeOrder.append({"id": id, "level": level, "elapsed": model.run.elapsed})
+	for candidate: Dictionary in model.run.upgradeOptions:
+		model.tally_upgrade(candidate.id, "chosen" if candidate.id == id else "passed")
 	model.push_event("upgrade", {"id": id})
 	_finish_choice(model)
 	return true
@@ -150,6 +161,8 @@ func salvage(model: RunSimulation) -> bool:
 	var value: int = mini(18, 4 + floori(float(model.run.player.level) / 2) * 2)
 	model.run.scrap += value
 	model.run.upgradeOrder.append({"id": "salvage", "level": 1, "elapsed": model.run.elapsed, "value": value})
+	for candidate: Dictionary in model.run.upgradeOptions:
+		model.tally_upgrade(candidate.id, "salvaged")
 	model.push_event("upgradeSalvage", {"value": value})
 	_finish_choice(model)
 	return true
