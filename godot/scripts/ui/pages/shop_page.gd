@@ -163,7 +163,8 @@ static func _receipt(view: MenuView, rect: Rect2, data: Dictionary) -> void:
 		fonts.fit(view, ItemPresentation.fitting(view.session, definition), p + Vector2(0, body * 0.435),
 			14, width, RUST, "left", 800)
 	elif kind == "weapon":
-		fonts.fit(view, item.description, p + Vector2(0, body * 0.435), 14, width, Color("58452e"), "left", 600)
+		var signature: Array = RunSimulation.Styles.TRAITS[item.grantId]
+		fonts.fit(view, signature[0] + " · " + signature[1], p + Vector2(0, body * 0.435), 14, width, Color("58452e"), "left", 600)
 	var worn: String = "空槽" if current.is_empty() else current.name
 	fonts.fit(view, "当前  /  " + worn, p + Vector2(0, body * 0.60), 15, width, RUST, "left", 900)
 	if not current.is_empty():

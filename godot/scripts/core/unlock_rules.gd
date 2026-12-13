@@ -8,7 +8,7 @@ static func condition_value(save: Dictionary, run: Dictionary, condition: Dictio
 		"totalKills", "eliteKills", "wins", "settledRuns":
 			return maxf(0, float(save.get(condition.metric, 0)))
 		"bestTime":
-			return maxf(float(save.get("bestTime", 0)), float(run.get("elapsed", 0)))
+			return maxf(float(save.get("bestTime", 0)), 0.0 if run.get("rule") == "station" else float(run.get("elapsed", 0)))
 		"bossesDefeated", "endlessBossWave":
 			return maxf(0, float(run.get(condition.metric, 0)))
 		"bestNoHitTime":

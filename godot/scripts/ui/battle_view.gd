@@ -343,11 +343,15 @@ func _draw_hud(view_width: float) -> void:
 		for index: int in range(segments):
 			draw_rect(Rect2(202 + 18 * index, 83, 14, 5), accent if index < filled else Color("524a3c"))
 	else:
-		fonts.fit(self, model.catalog.parameters("maps", run.mapId).name, Vector2(26, 86), 10, 246, RadioPaint.MUTED, "left", 800, 9)
+		fonts.fit(self, "地下中继站" if model.station != null else model.catalog.parameters("maps", run.mapId).name, Vector2(26, 86), 10, 246, RadioPaint.MUTED, "left", 800, 9)
 	RadioPaint.surface(self, Rect2(view_width / 2 - 86, 12, 172, 58), false, true)
 	var timer: String = "∞ " + _time(run.elapsed) if run.endless else "加时 " + _time(run.overtime) if float(run.elapsed) >= float(run.duration) else _time(float(run.duration) - float(run.elapsed))
+	if model.station != null:
+		timer = "%d / 6" % (model.station.index + 1)
 	fonts.text(self, timer, Vector2(view_width / 2, 33), 23, RadioPaint.WHITE, "center", 900)
 	var objective: String = "连续生存 · 首领击败 %d" % run.bossesDefeated if run.endless else "前往撤离区" if run.extraction.active else "最终攻势" if run.get("finalWaveAnnounced", false) else str(model.catalog.parameters("modes", run.modeId).objective)
+	if model.station != null:
+		objective = RunSimulation.Station.NAMES[model.station.index]
 	fonts.text(self, objective, Vector2(view_width / 2, 55), 11, RadioPaint.MUTED, "center", 900)
 	var wave_notice: Dictionary = run.get("waveNotice", {})
 	if (_wave_notice_visible() and int(run.activeBosses) == 0
@@ -359,7 +363,7 @@ func _draw_hud(view_width: float) -> void:
 	RadioPaint.surface(self, Rect2(view_width - 184, 14, 170, 73), false, true)
 	fonts.text(self, "击败 %d" % run.kills, Vector2(view_width - 170, 31), 13, RadioPaint.WHITE, "left", 900)
 	fonts.text(self, "拾荒币 %d" % run.scrap, Vector2(view_width - 170, 52), 12, RadioPaint.GOLD, "left", 900)
-	fonts.fit(self, "尸潮 %d  /  威胁 %d" % [wave, run.threatLevel],
+	fonts.fit(self, "剩余守卫 %d" % model.enemies.size() if model.station != null else "尸潮 %d  /  威胁 %d" % [wave, run.threatLevel],
 		Vector2(view_width - 170, 72), 10, 142, RadioPaint.MUTED, "left", 800, 9)
 	for enemy: Dictionary in model.enemies:
 		if not enemy.active or not enemy.boss:
@@ -378,7 +382,12 @@ func _draw_hud(view_width: float) -> void:
 func _draw_running_hints() -> void:
 	var run: Dictionary = model.run
 	var settings: Dictionary = model.save.settings
-	_draw_field_operation()
+	if model.station != null:
+		var order := Rect2(14, 116, 270, 50)
+		RadioPaint.surface(self, order, true)
+		fonts.fit(self, model.station.goal(), order.get_center(), 16, 245, RadioPaint.INK, "center", 900)
+	else:
+		_draw_field_operation()
 	RelayView.hud(self)
 	if settings.showControlHints:
 		var hint_width: float = minf(530 if _using_gamepad else 570, size.x - 28)
@@ -963,6 +972,11 @@ func _draw_pause() -> void:
 		21, RadioPaint.PAPER, "right", 900, "mono")
 	draw_line(point + Vector2(25, 64 if compact else 76),
 		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), Color("564f3c"))
+	if model.field_styles and size.y >= 510:
+		var tag := Rect2(rect.position.x, rect.position.y - 56, rect.size.x, 43)
+		var current: Array = RunSimulation.Styles.TRAITS[model.run.player.weaponId]
+		RadioPaint.surface(self, tag, true)
+		fonts.fit(self, "%s  ·  %s" % [current[0], current[1]], tag.get_center(), 15, tag.size.x - 30, RadioPaint.INK, "center", 900)
 	if size.y >= 510 and model.field_operation.phase != FieldOperation.Phase.DISABLED:
 		var live: bool = model.field_operation.calibrated_at > 0
 		var slip := Rect2(rect.position.x, rect.end.y + 12, rect.size.x, 47)
@@ -1017,6 +1031,8 @@ func _draw_result() -> void:
 	RadioPaint.paper_clip(self, point + Vector2(float(data.width) / 2 - 13, 6))
 	RadioPaint.radio_mark(self, point + Vector2(inset, 15 if compact else 18 * visual), accent, 0.72 if compact else 0.9 * visual)
 	var title: String = "生存记录已归档" if run.result == "retire" else "撤离成功" if won and (run.rule == "extract" or model.field_operation.extracted) else "坚守成功" if won else "尸潮压境" if run.endless else "信号中断"
+	if model.station != null:
+		title = "中继站已收复" if won else "行动中止" if run.result == "retire" else "中继失守"
 	fonts.text(self, title, point + Vector2(inset + (40 if compact else 54 * visual), 35 if compact else 44 * visual),
 		27 if compact else 37 * visual, accent, "left", 900, "display")
 	fonts.text(self, "SEED %s" % run.seed, point + Vector2(float(data.width) - inset, 31 if compact else 34 * visual),
@@ -1024,7 +1040,10 @@ func _draw_result() -> void:
 	var summary: String = "累计拾荒 %d · 局内消费 %d · 消费不扣结算奖励" % [floori(EconomyRules.earned_scrap(run)), floori(float(run.fieldMarket.spent))]
 	if model.field_operation.extracted:
 		summary = "%s · 安全撤离 · 累计拾荒 %d" % [model.field_operation.title, floori(EconomyRules.earned_scrap(run))]
-	if model.relay.enabled:
+	if model.station != null:
+		summary = "地下中继站  ·  第 %d / 6 室  ·  %s  ·  接力 %d 次" % [model.station.index + 1,
+			RunSimulation.Station.NAMES[model.station.index], model.relay.releases]
+	elif model.relay.enabled:
 		var extra: String = "已达标" if float(run.elapsed) >= RelayRules.RECORD_AT else "目标 90 秒"
 		if model.relay.new_record:
 			extra += " · 新纪录"
@@ -1056,7 +1075,7 @@ func _draw_result() -> void:
 			float(data.leftW) * 0.52, RadioPaint.GOLD if index == 5 else RadioPaint.WHITE, "right", 900, 10)
 	if model.relay.enabled:
 		var next_y: float = float(data.bodyY) + float(data.bodyH) * 0.45
-		var suggestion: String = RelayRules.suggestion(model.save)
+		var suggestion: String = "医务室 · " + model.station.reward if model.station != null and not model.station.reward.is_empty() else RelayRules.suggestion(model.save)
 		if not won and model.relay.releases == 0 and not model.relay.spare.is_empty():
 			var pair: Array = RelayRules.PAIRS[model.relay.key(model)]
 			suggestion = "下局满能换装 · 用「%s」%s" % [pair[0], RelayRules.PAIR_USE[model.relay.key(model)]]

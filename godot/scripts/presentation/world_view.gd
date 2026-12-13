@@ -2,6 +2,7 @@ class_name WorldView
 extends Node2D
 ## The scene owns presentation; all hit tests remain in the fixed-step simulation.
 
+const StationPaint = preload("res://scripts/presentation/station_paint.gd")
 const Story = preload("res://scripts/presentation/field_story.gd")
 
 signal footfall(surface: String)
@@ -128,7 +129,11 @@ func screen_to_world(point: Vector2) -> Vector2:
 func consume(events: Array[Dictionary]) -> void:
 	impacts.consume(events, _enemy_states)
 	for event: Dictionary in events:
-		if event.type == "shot":
+		if event.type == "signature" and _effects.size() < 128:
+			var spec: Array = RunSimulation.Styles.TRAITS[event.id]
+			_effects.append({"x": event.x, "y": event.y, "angle": event.angle, "color": spec[2],
+				"motif": spec[4], "beat": spec[3], "age": 0.0, "duration": 0.19})
+		elif event.type == "shot":
 			var weapon: Dictionary = _model.catalog.parameters("weapons", event.weaponId)
 			if weapon.get("attackType") in ["slash", "slam"]:
 				continue
@@ -313,7 +318,9 @@ func _draw_ground(canvas: CanvasItem) -> void:
 				Vector2(base.end.x + 10, base.end.y + 7), Vector2(base.position.x + 10, base.end.y + 7)]), Color(0.06, 0.065, 0.045, 0.24))
 	var origin := Vector2.ONE * (_model.world_size / 2)
 	var at: Vector2 = Story.location(_model.run.mapId, origin)
-	if visible_world.grow(65).has_point(at):
+	if _model.station != null:
+		StationPaint.paint(canvas, _model, visible_world, _fonts)
+	elif visible_world.grow(65).has_point(at):
 		Story.paint(canvas, _model.run.mapId, at, _model.field_operation.calibrated_at > 0,
 			0.0 if _player.reduced_motion else float(_model.run.elapsed))
 	_draw_traces(canvas)
@@ -432,7 +439,9 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 		var alpha: float = 1 - float(fx.age) / float(fx.duration)
 		var point := Vector2(fx.x, fx.y)
 		var color := Color(Color(fx.color), alpha)
-		if fx.has("pulse"):
+		if fx.has("motif"):
+			_signature(canvas, point, fx, color, 1.0 - alpha)
+		elif fx.has("pulse"):
 			var radius: float = maxf(2, float(fx.pulse) * (1.0 - alpha * alpha))
 			canvas.draw_arc(point, radius, 0, TAU, 56, Color(color, alpha * 0.78), 3)
 			for i: int in range(8):
@@ -458,6 +467,48 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 	for projectile: Dictionary in _model.enemy_shots:
 		_draw_projectile(projectile)
 	_draw_interaction_labels()
+	var assault := _model.district
+	if assault.source_id >= 0:
+		var warning := Color(assault.tint)
+		var time_left: float = clampf(assault.due - float(_model.run.elapsed), 0, 1)
+		canvas.draw_arc(assault.origin, 19 + 18 * time_left, 0, TAU, 32, warning, 3)
+		for ray: Vector4 in assault.paths:
+			var start := assault.origin + Vector2(ray.x, ray.y)
+			var line := Vector2(ray.z, ray.w) * 510
+			var fraction: float = minf(1, GeometryRules.first_obstacle_time(_model.obstacles, start.x, start.y, line.x, line.y, 4))
+			if fraction > 0:
+				canvas.draw_dashed_line(start, start + line * fraction, Color(warning, 0.84), 2, 9)
+
+
+func _signature(canvas: CanvasItem, point: Vector2, fx: Dictionary, color: Color, t: float) -> void:
+	var dir := Vector2.from_angle(fx.angle)
+	var side := dir.orthogonal()
+	var reach: float = 42 + t * 47 + float(fx.beat) * 2
+	if _player.reduced_motion:
+		reach = 47
+	var start := point + dir * 21 - Vector2(0, 16)
+	match str(fx.motif):
+		"ring":
+			canvas.draw_arc(start, reach * 0.48, 0, TAU, 28, color, 3)
+			canvas.draw_arc(start, reach * 0.34, fx.angle - 1, fx.angle + 1, 16, color, 2)
+		"sweep":
+			for i: int in range(2):
+				canvas.draw_arc(point, reach - 8 * i, fx.angle - 1.15, fx.angle + 1.15, 26, color, 3-i)
+		"star":
+			for i: int in range(6):
+				var arm := dir.rotated(i * PI / 3)
+				canvas.draw_line(start + arm * 9, start + arm * reach * 0.46, color, 2)
+		"arc":
+			canvas.draw_polyline(PackedVector2Array([start, start + dir * 22 + side * 11,
+				start + dir * 27 - side * 10, start + dir * reach]), color, 3)
+		"fan":
+			for i: int in range(-2, 3):
+				var spoke := dir.rotated(i * 0.23)
+				canvas.draw_line(start + spoke * 10, start + spoke * reach * 0.67, color, 2)
+		"line", "streak":
+			for i: int in range(-1, 2):
+				var offset := start + side * i * 6
+				canvas.draw_line(offset, offset + dir * (reach - 22 * abs(i)), color, 3 if i == 0 else 1)
 
 
 func _draw_build_strike(canvas: CanvasItem, point: Vector2, fx: Dictionary, color: Color, progress: float) -> void:

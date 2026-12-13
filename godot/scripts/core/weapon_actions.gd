@@ -152,7 +152,7 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 				WeaponRules.target_range(weapon, player), hit_source,
 				1 + int(weapon.pierce) + int(player.pierceBonus) + int(mechanic.pierceBonus),
 				2 + minf(6, float(player.projectileRadiusBonus) + float(mechanic.radiusBonus)) / 2)
-			trace.merge({"color": attack_color, "width": 4 + minf(6, float(player.projectileRadiusBonus)) + (3 if path == "energy" else 0),
+			trace.merge({"color": attack_color, "width": 4 + (2 if mechanic.get("signature", false) else 0) + minf(6, float(player.projectileRadiusBonus)) + (3 if path == "energy" else 0),
 				"life": 0.105, "maxLife": 0.105}, true)
 			effect(model, "beam", trace)
 	elif weapon.attackType in ["slash", "slam"]:
@@ -180,6 +180,16 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 			"offset": float(weapon.get("impactOffset", 0)) * scale, "arc": weapon.get("arc", 0),
 			"hitIds": {}, "source": source(model, weapon, attack_id, aim_x, aim_y, damage, critical, "melee", mechanic),
 			"waveSent": false, "impacted": false, "weapon": weapon}
+		if mechanic.get("signature", false):
+			match str(weapon.id):
+				"echo_blade":
+					run.attack.arc *= 1.4
+				"breach_spear":
+					run.attack.range *= 1.24
+				"shock_hammer":
+					run.attack.radius *= 1.22
+				"reaper_scythe":
+					run.attack.range *= 1.18
 		if path == "melee":
 			run.attack["buildPath"] = path
 		interval = maxf(float(weapon.interval) / speed, windup + active_time + recovery + 0.035)
@@ -207,8 +217,8 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 				"owner": "player", "weaponId": weapon.id, "attackId": attack_id, "critical": critical,
 				"empowered": bool(mechanic.forceCritical) or (mechanic.procLabel != null and float(mechanic.damageMultiplier) >= 1.25),
 				"color": attack_color, "attackKind": weapon.attackType,
-				"bounces": int(weapon.get("bounces", 0)) + int(player.get("bounceBonus", 0)) + int(path == "energy" and weapon.attackType == "disc"),
-				"blastRadius": float(weapon.get("blastRadius", 0)) * minf(1.4, float(player.get("blastRadiusMultiplier", 1))) * (1.15 if path == "energy" else 1.0),
+				"bounces": int(weapon.get("bounces", 0)) + (2 if mechanic.get("signature", false) and weapon.id == "saw_disc" else 0) + int(player.get("bounceBonus", 0)) + int(path == "energy" and weapon.attackType == "disc"),
+				"blastRadius": float(weapon.get("blastRadius", 0)) * (1.25 if mechanic.get("signature", false) and weapon.id == "slag_launcher" else 1.0) * minf(1.4, float(player.get("blastRadiusMultiplier", 1))) * (1.15 if path == "energy" else 1.0),
 				"buildTrail": not path.is_empty()}))
 			model.entity_id += 1
 			count += 1

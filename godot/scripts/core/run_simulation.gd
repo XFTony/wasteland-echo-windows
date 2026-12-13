@@ -4,6 +4,12 @@ extends RefCounted
 
 signal state_changed
 
+const Station = preload("res://scripts/core/station_route.gd")
+var station: Station
+const Styles = preload("res://scripts/core/field_styles.gd")
+var district := Styles.new()
+var field_styles: bool = false
+
 enum Interaction { NONE, DEPLOY, EXTRACT, SALVAGE, SUPPORT, TRADE, RECOVER }
 
 const BEACON_DRAFT_GAP: float = 3.0
@@ -94,6 +100,9 @@ func _init(content: GameCatalog, save_data: Dictionary) -> void:
 
 
 func start_run(options: Dictionary = {}) -> void:
+	station = Station.new() if options.get("station", false) else null
+	district = Styles.new()
+	field_styles = station != null or bool(options.get("fieldStyles", false))
 	build_paths_enabled = bool(options.get("buildPaths", true))
 	record_upgrade_choices = bool(options.get("reviewUpgrades", false))
 	upgrade_review.clear()
@@ -107,6 +116,9 @@ func start_run(options: Dictionary = {}) -> void:
 	layout = options.get("layout", map.layout).duplicate(true)
 	var requested_world: float = SaveCodec.number(options.get("worldSize", map.world_size))
 	world_size = requested_world if requested_world > 0 else map.world_size
+	if station != null:
+		layout = station.geometry(seed_value)
+		world_size = Station.SIZE
 	obstacles.clear()
 	for obstacle: Dictionary in layout.obstacles:
 		if float(obstacle.x) < world_size and float(obstacle.y) < world_size:
@@ -126,7 +138,7 @@ func start_run(options: Dictionary = {}) -> void:
 				"y": float(item.y) - radius, "w": radius * 2, "h": radius * 2})
 	_base_signature = _obstacle_signature()
 	rebuild_obstacle_grid()
-	var mode_id: String = _selection(options, "Mode", "modes")
+	var mode_id: String = "endless" if station != null else _selection(options, "Mode", "modes")
 	var weapon_id: String = _selection(options, "Weapon", "weapons")
 	var hero_id: String = _selection(options, "Hero", "heroes")
 	var skin_id: String = _selection(options, "Skin", "skins")
@@ -161,8 +173,16 @@ func start_run(options: Dictionary = {}) -> void:
 		arsenal.add_investment(self, weapon_id, 12)
 	run.tutorial = {"active": bool(options.get("tutorial", not save.tutorialCompleted and not save.tutorialSkipped)),
 		"completed": false, "stepIndex": 0, "progress": 0.0}
-	setup_navigation()
-	field_operation.configure(self, bool(options.get("fieldOperation", false)))
+	if station != null:
+		player.x = Station.ORIGIN.x
+		player.y = Station.ORIGIN.y
+		run.difficulty = 1.0
+		run.mapId = "underground"
+		run.rule = "station"
+		run.tutorial.active = false
+	else:
+		setup_navigation()
+	field_operation.configure(self, station == null and bool(options.get("fieldOperation", false)))
 	relay = WeaponRelay.new()
 	relay.configure(self, str(options.get("contract", "classic")))
 	set_screen(GameSession.Screen.RUNNING)
@@ -171,6 +191,9 @@ func start_run(options: Dictionary = {}) -> void:
 	push_event("runStart", {"seed": seed_value, "weaponId": weapon_id, "skinId": skin_id,
 		"heroId": hero_id, "mapId": map_id, "modeId": mode_id, "stageId": run.stageId,
 		"radioTitle": radio.radioTitle, "radioDetail": radio.radioDetail})
+	if station != null:
+		station.enter(self)
+		return
 	spawn_enemy("drifter", float(player.x) + 220, float(player.y))
 	if mode.rule == "extract":
 		spawn_enemy("drifter", float(player.x) - 210, float(player.y) + 80)
@@ -179,6 +202,12 @@ func start_run(options: Dictionary = {}) -> void:
 
 ## Read-only within a fixed step. Spawn, rewards and the market use the same time sample.
 func pressure() -> Dictionary:
+	if station != null:
+		var equivalent: float = station.index * 17.0
+		if _pressure_time != equivalent or _pressure.is_empty():
+			_pressure_time = equivalent
+			_pressure = SurvivalRules.pressure(equivalent)
+		return _pressure
 	if _pressure_time != float(run.elapsed) or _pressure.is_empty():
 		_pressure_time = run.elapsed
 		_pressure = SurvivalRules.pressure(_pressure_time)
@@ -219,8 +248,10 @@ func tick(delta: float) -> void:
 		var inside: bool = GeometryRules.distance_squared(player.x, player.y,
 			extraction.x, extraction.y) <= pow(float(extraction.radius), 2)
 		extraction.hold = minf(float(extraction.required), float(extraction.hold) + step) if inside else maxf(0, float(extraction.hold) - step * 0.65)
-	if spawner_enabled:
+	if spawner_enabled and station == null:
 		spawner.update(self, step)
+	if field_styles and station == null and run.endless:
+		district.update(self)
 	combat.update_enemies(self, step)
 	if screen != GameSession.Screen.RUNNING:
 		compact_entities()
@@ -234,6 +265,10 @@ func tick(delta: float) -> void:
 	combat.update_pickups(self, step)
 	compact_entities()
 	if screen == GameSession.Screen.RUNNING:
+		if station != null:
+			station.tick(self, step)
+			if screen != GameSession.Screen.RUNNING:
+				return
 		field_operation.update(self, step)
 		relay.check_draft(self)
 	if not run.endless and float(run.elapsed) >= float(run.duration):

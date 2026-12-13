@@ -19,14 +19,19 @@ func settle(model: RunSimulation, result: String) -> void:
 	save.totalScrap += earned
 	save.totalKills += run.kills
 	save.eliteKills += run.eliteKills
-	save.bestTime = maxf(float(save.bestTime), float(run.elapsed))
+	if model.station == null:
+		save.bestTime = maxf(float(save.bestTime), float(run.elapsed))
 	if float(run.elapsed) >= 30 or int(run.kills) >= 10:
 		save.settledRuns += 1
 	save.bossesDefeated += run.bossesDefeated
-	var previous: Dictionary = save.survivalRecords.get(run.mapId, {"bestTime": 0, "bestKills": 0, "runs": 0})
-	save.survivalRecords[run.mapId] = {"bestTime": maxf(float(previous.bestTime), float(run.elapsed)),
-		"bestKills": maxi(int(previous.bestKills), int(run.kills)), "runs": int(previous.runs) + 1}
-	save.bestNoHitTime = maxf(float(save.bestNoHitTime), float(run.maxNoHitTime) if float(run.maxNoHitTime) != 0 else float(run.player.noHitTime))
+	if model.station == null:
+		var previous: Dictionary = save.survivalRecords.get(run.mapId, {"bestTime": 0, "bestKills": 0, "runs": 0})
+		save.survivalRecords[run.mapId] = {"bestTime": maxf(float(previous.bestTime), float(run.elapsed)),
+			"bestKills": maxi(int(previous.bestKills), int(run.kills)), "runs": int(previous.runs) + 1}
+	elif result == "win":
+		save["stationWins"] = int(save.get("stationWins", 0)) + 1
+	if model.station == null:
+		save.bestNoHitTime = maxf(float(save.bestNoHitTime), float(run.maxNoHitTime) if float(run.maxNoHitTime) != 0 else float(run.player.noHitTime))
 	if result == "win":
 		save.wins += 1
 	var first_clear: bool = false
@@ -134,7 +139,7 @@ func _grant_mastery(save: Dictionary, id: String, kills: int, gain: int, catalog
 
 
 func _record_history(save: Dictionary, run: Dictionary, result: String) -> void:
-	save.runHistory.push_front({"seed": run.seed, "modeId": run.modeId, "stageId": run.stageId,
+	save.runHistory.push_front({"seed": run.seed, "modeId": "station" if run.rule == "station" else run.modeId, "stageId": run.stageId,
 		"mapId": run.mapId, "weaponId": run.player.weaponId, "result": result,
 		"bossesDefeated": run.bossesDefeated, "elapsed": run.elapsed, "kills": run.kills,
 		"damageDealt": run.damageDealt, "accuracy": run.accuracy, "maxNoHitTime": run.maxNoHitTime,

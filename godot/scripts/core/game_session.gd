@@ -30,6 +30,7 @@ var store: SaveStore
 var save_data: Dictionary
 var screen: Screen = Screen.MENU
 var page: Page = Page.MAIN
+var station: bool = false
 var contract: String = "standard"
 var settings_section: int = 0
 var shop_category: String = "weapon"
@@ -83,6 +84,8 @@ func action(command: String) -> void:
 			pause_settings_closed.emit()
 		else:
 			page = Page.INVENTORY if page == Page.WORKSHOP else Page.DEPLOYMENT if page in [Page.INVENTORY, Page.RELAY_ARCHIVE] else Page.MAIN
+	elif type == "switchMode":
+		station = not station
 	elif type == "contract":
 		contract = RelayRules.MODES[(RelayRules.MODES.find(contract) + 1) % RelayRules.MODES.size()]
 	elif type == "deploy":

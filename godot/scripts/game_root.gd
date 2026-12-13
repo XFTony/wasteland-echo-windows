@@ -225,14 +225,28 @@ func _start_run(options: Dictionary = {}) -> void:
 		battle.queue_free()
 	var map_id: String = session.selected("Map")
 	var packed: PackedScene = load("res://scenes/maps/" + map_id + ".tscn") as PackedScene
-	var map: MapScene = packed.instantiate() as MapScene
+	var underground: bool = options.get("station", session.station)
+	var map: MapScene
+	if underground:
+		map = MapScene.new()
+		map.definition = MapDefinition.new()
+		map.definition.content_id = &"underground"
+		map.definition.world_size = RunSimulation.Station.SIZE
+		var seed_value: int = options.get("seed", floori(Time.get_unix_time_from_system()))
+		options = options.duplicate()
+		options["seed"] = seed_value
+		map.definition.layout = RunSimulation.Station.new().geometry(seed_value)
+		map.art_profile = load("res://content/map_art/echo_district_art.tres")
+	else:
+		map = packed.instantiate() as MapScene
 	simulation = RunSimulation.new(catalog, session.save_data)
 	world = WorldView.new()
 	world.name = "WorldView"
 	$World.add_child(world)
 	world.configure(simulation, assets, map)
 	world.footfall.connect(audio.footfall)
-	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true, "contract": session.contract,
+	var run_options: Dictionary = {"layout": map.current_layout(), "station": underground, "fieldStyles": true,
+		"fieldOperation": true, "contract": "standard" if underground else session.contract,
 		"reviewUpgrades": _review_upgrades,
 		"tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
 	run_options.merge(options, true)
