@@ -780,7 +780,7 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 		18 if compact else 22, text_width, RadioPaint.INK, 900)
 	var lines: Array[String] = []
 	if card.gun:
-		var texture: Texture2D = assets.weapon_texture(item.id)
+		var texture: Texture2D = assets.item_texture("weapon", item.id)
 		if texture != null:
 			var factor: float = minf((icon_size - 8) / texture.get_width(), (icon_size - 12) / texture.get_height())
 			var dimensions: Vector2 = texture.get_size() * factor

@@ -79,6 +79,12 @@ func _draw() -> void:
 		return
 	var offset: float = 2 if is_pressed() else -2 if active and menu_choice else -1 if active else 0
 	var rect := Rect2(Vector2(0, offset), size)
+	var desk: MenuView = get_parent() as MenuView
+	if desk != null and desk.motion < 1.0 and item_mode:
+		if desk.gesture == "page":
+			draw_set_transform(Vector2(0, -9 * pow(1.0 - desk.motion, 2)))
+		elif desk.gesture == "stamp" and action_id == desk.gesture_action:
+			draw_set_transform(Vector2(0, 3 * sin(desk.motion * PI)))
 	var knob: bool = size.x <= 56 and size.y <= 56 and size.x / size.y > 0.65 and size.x / size.y < 1.5
 	if item_mode:
 		RadioPaint.pocket(self, rect, equipped or active)
@@ -87,7 +93,13 @@ func _draw() -> void:
 		draw_circle(Vector2(size.x / 2, offset + size.y / 2 + 2), radius, Color("131710"))
 		draw_circle(Vector2(size.x / 2, offset + size.y / 2), radius,
 			Color("716044") if active else Color("423f30"))
-		draw_arc(Vector2(size.x / 2, offset + size.y / 2), radius, 0, TAU, 32, Color("988362"), 1)
+		var center := Vector2(size.x / 2, offset + size.y / 2)
+		draw_arc(center, radius, 0, TAU, 32, Color("988362"), 1)
+		var angle: float = -PI / 2
+		if desk != null and desk.gesture == "dial" and desk.gesture_action == action_id:
+			angle += (-1 if caption in ["‹", "−", "-"] else 1) * sin(PI * desk.motion) * 1.6
+		draw_line(center + Vector2.from_angle(angle) * (radius - 5),
+			center + Vector2.from_angle(angle) * radius, RadioPaint.PAPER_LIGHT, 2)
 	else:
 		var fill: Color = Color("393a2d") if active or item_mode and equipped else Color("23271f") if menu_choice or slot_mode else Color("2b2b22")
 		if primary:
@@ -264,12 +276,12 @@ func _draw_stock(active: bool) -> void:
 	if active or equipped:
 		draw_rect(stage, Color("d797401c"))
 	if item_image != null:
-		var s: float = minf((stage.size.x - 12) / item_image.get_width(),
-			(stage.size.y - 4) / item_image.get_height())
-		var dims: Vector2 = item_image.get_size() * s
+		var bounds: Rect2 = UpgradeGlyph.fitted_bitmap_rect(item_image, stage)
+		var dims: Vector2 = bounds.size.round()
 		var at: Vector2 = (stage.get_center() - dims / 2).round()
-		draw_texture_rect(item_image, Rect2(at + Vector2(2, 4), dims), false, Color(0, 0, 0, 0.58))
-		draw_texture_rect(item_image, Rect2(at, dims), false)
+		var source: Rect2 = UpgradeGlyph.bitmap_ink(item_image)
+		draw_texture_rect_region(item_image, Rect2(at + Vector2(2, 4), dims), source, Color(0, 0, 0, 0.58))
+		draw_texture_rect_region(item_image, Rect2(at, dims), source)
 	var tag := Rect2(6, top, size.x - 12, tag_h)
 	RadioPaint.surface(self, tag, true, true, false, RadioPaint.PAPER_LIGHT if active or equipped else Color("c4ad81"))
 	fonts.fit(self, caption, Vector2(mid, top + tag_h * 0.30), 14 if compact else 17,

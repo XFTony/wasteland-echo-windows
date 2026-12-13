@@ -7,6 +7,8 @@ static var _ink_regions: Dictionary = {}
 
 static func bitmap_ink(texture: Texture2D) -> Rect2:
 	var key: String = texture.resource_path
+	if key.is_empty():
+		return Rect2(Vector2.ZERO, texture.get_size())
 	if not _ink_regions.has(key):
 		var image: Image = texture.get_image()
 		if image.is_compressed():

@@ -11,6 +11,10 @@ func _init() -> void:
 
 
 func _run() -> void:
+	# Desktop cursor resets during resizing can interleave with injected viewport events.
+	# Only the standalone QA window uses synthetic input exclusively.
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_input_event_callback(func(_event: InputEvent) -> void: pass)
 	var packed: PackedScene = load("res://scenes/game_root.tscn") as PackedScene
 	var game: Node = packed.instantiate()
 	root.add_child(game)
@@ -136,6 +140,7 @@ func _run() -> void:
 func _test_counter(game: Node, session: GameSession) -> void:
 	var menu: MenuView = game.get("menu")
 	var original: Dictionary = session.save_data.duplicate(true)
+	original.settings.reducedMotion = false
 	for dimensions: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720)]:
 		root.size = dimensions
 		session.save_data.settings.uiScale = 1.2 if dimensions.x == 960 else 1.0
@@ -172,6 +177,8 @@ func _test_counter(game: Node, session: GameSession) -> void:
 		await _click_action(menu, "inspectStock:" + item.id)
 		await _click_action(menu, "buy:" + item.id)
 		_check(session.save_data.currencies.copper == balance - int(item.price), "precise receipt")
+		_check(menu.gesture == "stamp", "purchase gives receipt stamp")
+		await _snapshot("front-paid-%d" % dimensions.y)
 		_check(_action(menu, "buy:" + item.id) == null, "owned goods cannot be bought twice")
 		await _click_action(menu, "selectWeapon:" + item.grantId)
 		_check(session.selected("Weapon") == item.grantId, "direct swap")
@@ -217,7 +224,12 @@ func _test_menu_settings(game: Node, session: GameSession) -> void:
 			"%s assist and gamepad controls are reachable" % dimensions)
 		tab = _action(menu, "settingsSection:assists")
 		_check(tab != null and tab.position == tab_position, "section changes keep navigation in place")
+		await _click_action(menu, "toggle:reducedMotion")
+		_check(session.save_data.settings.reducedMotion, "reduced motion available for legacy settings")
+		menu.feedback("shopPage:1", "page")
+		_check(menu.motion == 1.0, "no visual offset in reduced mode")
 		await _snapshot("front-assists-%d" % dimensions.y)
+		await _click_action(menu, "toggle:reducedMotion")
 		await _click_action(menu, "settingsSection:controls")
 		var bind_count: int = 0
 		for region: Dictionary in menu.action_regions():

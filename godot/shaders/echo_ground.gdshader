@@ -3,6 +3,7 @@ render_mode unshaded;
 
 uniform vec4 roads[8];
 uniform sampler2D terrain_texture : filter_nearest, repeat_disable;
+uniform int biome = 0;
 uniform int road_count = 0;
 uniform vec4 pavements[8];
 uniform int pavement_count = 0;
@@ -60,5 +61,14 @@ void fragment() {
 	vec3 color = mix(earth, ballast, 1.0 - smoothstep(-12.0, 22.0, ballast_distance + wear));
 	color = mix(color, paving, 1.0 - smoothstep(-9.0, 18.0, paving_distance + wear));
 	color = mix(color, asphalt, 1.0 - smoothstep(-4.0, 7.0, road_distance + wear * 0.35));
+	// Carry the local surface into the road margins without hard tile seams.
+	if (biome == 2) {
+		float drift = sin(p.x * 0.021 + p.y * 0.044 + earth.r * 4.0);
+		float dust = smoothstep(-90.0, 20.0, road_distance + drift * 30.0);
+		color = mix(color, earth * vec3(1.14, 1.03, 0.98), dust * (0.32 + 0.16 * drift));
+	} else if (biome == 1) {
+		float grit = 1.0 - smoothstep(-22.0, 34.0, ballast_distance + wear);
+		color = mix(color, ballast * vec3(0.91, 1.0, 1.12), 0.36 * grit);
+	}
 	COLOR = vec4(color * ground_tint.rgb, ground_tint.a);
 }

@@ -89,6 +89,12 @@ func sample(player: Dictionary, elapsed: float, feedback: Dictionary, attack: Va
 func _draw() -> void:
 	if _catalog == null or _assets == null:
 		return
+	# Ground contact follows the feet, independent of aim and upper-body recoil.
+	if combat_view:
+		draw_set_transform(Vector2(3, 0), 0, Vector2(1.0, 0.35))
+		draw_circle(Vector2.ZERO, 22, Color("23170f42"))
+		draw_circle(Vector2(-3, 0), 14, Color("180e0a69"))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 	if hero_id != "ranger" or skin_id != "wanderer":
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		_draw_illustrated()

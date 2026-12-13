@@ -3,6 +3,7 @@ extends RefCounted
 ## The application coordinates transitions; pages request actions without editing saves.
 
 signal changed
+signal menu_action(command: String)
 signal run_requested
 signal fullscreen_requested
 signal startup_requested
@@ -154,6 +155,7 @@ func action(command: String) -> void:
 		message = "按键已恢复默认"
 		store.persist()
 	changed.emit()
+	menu_action.emit(command)
 
 
 func bind_code(code: String) -> void:
@@ -224,6 +226,8 @@ func _toggle(key: String) -> void:
 	elif key == "gamepadDeadzone":
 		var value: float = float(settings.gamepadDeadzone)
 		settings.gamepadDeadzone = 0.18 if value < 0.15 else 0.28 if value < 0.23 else 0.12
+	elif key == "reducedMotion":
+		settings[key] = not bool(settings.get(key, false))
 	elif settings.get(key) is bool:
 		settings[key] = not settings[key]
 	store.persist()

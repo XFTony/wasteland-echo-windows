@@ -19,3 +19,10 @@
 | pockets.png | output/front-end-ui/screenshots/front-bag-540.png |
 | stamps.png | output/weapon-relay/screenshots/archive-stamps.png |
 | readout.png | output/builds-market/screenshots/readout-540.png |
+| receipt.png | output/front-end-ui/screenshots/front-paid-540.png |
+| old-freight.png | output/material/before/terrain-freight_nexus.png |
+| freight.png | output/weapon-relay/screenshots/terrain-freight_nexus.png |
+| basin.png | output/weapon-relay/screenshots/terrain-red_basin.png |
+| old-basin.png | output/material/before/terrain-red_basin.png |
+
+old-freight 和 old-basin 来自 a9c1630 加同一截图入口。两组战区对照均使用种子 728。

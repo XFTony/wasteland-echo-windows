@@ -6,10 +6,11 @@ const TABS: Array[Array] = [
 	["general", "音频与画面"], ["assists", "战斗与手柄"], ["controls", "按键绑定"],
 ]
 const OPTIONS: Dictionary = {
-	"music": ["背景音乐", "range"], "sfx": ["战斗音效", "range"],
+	"music": ["背景音乐", "range"], "sfx": ["游戏音效", "range"],
 	"uiScale": ["界面缩放", "range"], "showFps": ["性能信息", "switch"],
 	"screenShake": ["屏幕抖动", "cycle"], "flashes": ["闪光强度", "cycle"],
 	"introAnimation": ["启动动画", "switch"], "replayStartup": ["启动画面", "replay"],
+	"reducedMotion": ["减少动态", "switch"],
 	"autoAim": ["自动瞄准", "switch"], "autoFire": ["自动开火", "switch"],
 	"showControlHints": ["控制提示", "switch"], "gamepadEnabled": ["手柄输入", "switch"],
 	"gamepadVibration": ["手柄震动", "switch"], "gamepadDeadzone": ["摇杆死区", "cycle"],
@@ -27,7 +28,7 @@ const COLUMNS: Array = [
 		[["战斗动效", ["screenShake", "flashes"]], ["启动", ["introAnimation", "replayStartup"]]],
 	],
 	[
-		[["战斗辅助", ["autoAim", "autoFire", "showControlHints"]]],
+		[["战斗辅助", ["autoAim", "autoFire", "showControlHints", "reducedMotion"]]],
 		[["手柄", ["gamepadEnabled", "gamepadVibration", "gamepadDeadzone"]]],
 	],
 	[
@@ -231,7 +232,7 @@ static func _value(view: MenuView, key: String) -> String:
 	var settings: Dictionary = view.session.save_data.settings
 	if key == "replayStartup":
 		return "重播"
-	var value: Variant = settings[key]
+	var value: Variant = settings.get(key, false)
 	if key in ["music", "sfx", "uiScale"]:
 		return "静音" if bool(settings.get(key + "Muted", false)) else "%d%%" % roundi(float(value) * 100)
 	if key == "gamepadDeadzone":

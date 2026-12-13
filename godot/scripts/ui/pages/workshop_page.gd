@@ -39,6 +39,8 @@ static func paint(view: MenuView) -> void:
 	var rect: Rect2 = frame(view.size)
 	RadioPaint.surface(view, rect, false, true, false, Color("25291f"))
 	view.fonts.text(view, "战地改件档案", rect.position + Vector2(22, 31), 25, RadioPaint.PAPER_LIGHT, "left", 900)
+	if view.gesture == "page":
+		RadioPaint.fold(view, Rect2(rect.position + Vector2(0, 56), Vector2(rect.size.x - 10, rect.size.y - 68)), 1.0 - view.motion)
 	var waves: int = WorkshopRules.completed_waves(view.session.save_data)
 	view.fonts.text(view, "最高完成 %d 轮 · 每轮45秒连续生存 · 解锁永久保留" % waves, rect.position + Vector2(22, 65), 13, RadioPaint.GOLD)
 	view.fonts.text(view, "解锁后仍需满足当前武器、前置改件与等级条件，升级时随机出现", rect.position + Vector2(22, 89), 11, RadioPaint.MUTED)

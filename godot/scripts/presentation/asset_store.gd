@@ -49,6 +49,9 @@ func weapon_texture(id: String) -> Texture2D:
 
 func item_texture(kind: String, id: String) -> Texture2D:
 	if kind == "weapon":
-		return weapon_texture(id)
+		# Illustrated variants share IDs with actors but never replace compact poses.
+		var asset: String = _catalog.metadata.illustrated.weapons.get(id, "")
+		var illustration: Texture2D = texture(asset) if not asset.is_empty() else null
+		return illustration if illustration != null else weapon_texture(id)
 	var mapping: Dictionary = _catalog.metadata.icons.skins if kind == "skin" else _catalog.metadata.icons.equipment
 	return texture(mapping.get(id, ""))

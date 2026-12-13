@@ -302,6 +302,12 @@ func _test_view() -> void:
 	var session: GameSession = _game.get("session")
 	session.save_data.tutorialSkipped = true
 	session.action("start")
+	var art: AssetStore = _game.get("assets")
+	for id: String in session.catalog.all("weapons"):
+		var image: Texture2D = art.item_texture("weapon", id)
+		_check(image != null and image.get_width() >= 80, "display illustration " + id)
+		if id in session.catalog.metadata.illustrated.weapons:
+			_check(image != art.weapon_texture(id), "independent hand art " + id)
 	await _capture("deployment")
 	if "--qa-relay-visual" in OS.get_cmdline_user_args():
 		for page: String in ["shop", "credits", "inventory", "workshop", "start"]:
@@ -398,6 +404,12 @@ func _test_view() -> void:
 	root.size = Vector2i(960, 540)
 	await _capture("result-540")
 	_check(battle.model.run.result == "lose", "settlement")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		root.size = Vector2i(1280, 720)
+		for site: String in FieldOperation.SITES:
+			session.save_data.selectedMap = site
+			_game.call("_start_run", {"seed": 728, "tutorial": false, "mapId": site})
+			await _capture("terrain-" + site)
 	var audio: NativeAudio = _game.get("audio")
 	audio.shutdown()
 	_game.queue_free()
