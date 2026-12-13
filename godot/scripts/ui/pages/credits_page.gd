@@ -35,6 +35,9 @@ static func paint(view: MenuView) -> void:
 	if not rules.is_empty():
 		next = "下一目标：%s — %s（%d%%）" % [rules[0].rule.name, rules[0].rule.description,
 			roundi(float(rules[0].progress.ratio) * 100)]
+	var bulwark: Dictionary = view.session.catalog.parameters("unlockRules", "hero_bulwark")
+	var remaining: int = maxi(0, ceili(float(bulwark.conditions[0].gte) - float(save.bestTime)))
+	var crew_goal: String = "铁卫已归队" if "bulwark" in save.unlockedHeroes else "铁卫归队 · 个人最佳 %d 秒，距目标还差 %d 秒" % [floori(float(save.bestTime)), remaining]
 	var lines: Array[String] = [
 		"当前版本：v1.5 内部试玩版",
 		"生存档案：成就 %d/8 · 结算 %d · 击败 %d" % [save.achievements.size(), save.settledRuns, save.totalKills],
@@ -42,6 +45,7 @@ static func paint(view: MenuView) -> void:
 			save.completedUnlockRules.size(), save.unlockedBlueprints.size(),
 			save.unlockedModifiers.size(), save.masteryBadges.size()],
 		next,
+		crew_goal,
 		"游戏设计、战斗内核与像素角色：本项目原创",
 		"像素人物、营地与桌面场景：项目生成素材，经原生像素整理",
 		"字标采用 Fusion Pixel；中文正文采用系统字体，许可见素材台账",

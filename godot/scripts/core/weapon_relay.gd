@@ -37,6 +37,9 @@ var _still: float = 0
 var _window: float = 0
 var _mechanics: Dictionary = {}
 var _last_swap: float = -10
+var _issued_at: float = INF
+var _shown_full_hint: bool = false
+var _full_hint_until: float = 0.0
 
 
 func configure(model: RunSimulation, contract: String) -> void:
@@ -74,6 +77,9 @@ func tick(model: RunSimulation, delta: float) -> void:
 	var moving: bool = Vector2(run.input.moveX, run.input.moveY).length_squared() > 0.04
 	if not spare.is_empty():
 		charge = minf(100, charge + delta * (14 if moving and "sprint" in chips else 7))
+		if not _shown_full_hint and float(run.elapsed) >= _issued_at + 3 and charge >= 100:
+			_shown_full_hint = true
+			_full_hint_until = float(run.elapsed) + 4
 		if automatic and charge >= 100 and not queued and run.placement == null:
 			queued = not model.nearest_enemy(player.x, player.y, 245).is_empty()
 		if queued and run.attack == null and _cooldown <= 0 and run.placement == null:
@@ -87,9 +93,9 @@ func tick(model: RunSimulation, delta: float) -> void:
 
 
 func check_draft(model: RunSimulation) -> void:
-	if not enabled or model.screen != GameSession.Screen.RUNNING or float(model.run.elapsed) < next_time():
+	if not enabled or not model.can_show_draft() or float(model.run.elapsed) < next_time():
 		return
-	if model.run.placement != null or model.field_operation.phase == FieldOperation.Phase.EXTRACTING:
+	if model.run.placement != null:
 		return
 	options = _draw(model, [])
 	if options.is_empty():
@@ -140,6 +146,7 @@ func choose(model: RunSimulation, id: String) -> bool:
 		model.field_market.remove_offer(model, "weapon", id)
 		spare = id
 		charge = 100
+		_issued_at = model.run.elapsed
 	else:
 		chips.append(id)
 		match id:
@@ -154,6 +161,12 @@ func choose(model: RunSimulation, id: String) -> bool:
 	model.push_event("relayChosen", {"id": id})
 	model.set_screen(GameSession.Screen.RUNNING)
 	return true
+
+
+func energy_hint(elapsed: float) -> String:
+	if elapsed < _issued_at + 3 and is_finite(_issued_at):
+		return "dash"
+	return "full" if elapsed < _full_hint_until else ""
 
 
 func dash(model: RunSimulation) -> bool:
