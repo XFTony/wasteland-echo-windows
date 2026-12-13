@@ -6,6 +6,10 @@
 [ext_resource type="Texture2D" path="res://assets/world/pixel_map_v2/props_atlas.png" id="4_hpl3j"]
 [ext_resource type="Script" path="res://scripts/world/map_art_profile.gd" id="5_t04q4"]
 
+[ext_resource type="Texture2D" path="res://assets/world/echo_ground_v3/terrain_atlas.png" id="6_terrain"]
+[ext_resource type="Material" path="res://content/map_art/freight_nexus_ground.tres" id="7_surface"]
+[ext_resource type="Texture2D" path="res://assets/world/echo_ground_v3/ground_decals.png" id="8_decals"]
+
 [resource]
 script = ExtResource("5_t04q4")
 floor_tiles = ExtResource("2_c1xop")
@@ -34,3 +38,16 @@ ground_tint = Color(0.83, 0.92, 0.96, 1)
 prop_tint = Color(0.91, 0.97, 1, 1)
 base_surface_row = 3
 road_line = Color(0.6509804, 0.7019608, 0.64705884, 1)
+painted_ground_texture = ExtResource("6_terrain")
+painted_ground_material = ExtResource("7_surface")
+ground_decals = ExtResource("8_decals")
+ground_regions = {
+"curb": Rect2(8, 398, 320, 146),
+"stripe": Rect2(350, 420, 300, 80),
+"crosswalk": Rect2(688, 298, 228, 278),
+"crack": Rect2(950, 334, 294, 258),
+"contact": Rect2(25, 730, 310, 302),
+"oil": Rect2(360, 788, 244, 230),
+"paving_edge": Rect2(635, 844, 300, 125),
+"rail": Rect2(940, 832, 304, 156)
+}

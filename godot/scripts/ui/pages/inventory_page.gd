@@ -29,7 +29,7 @@ static func layout(view: MenuView) -> Dictionary:
 	var page: int = mini(pages - 1, view.session.inventory_page)
 	var page_entries: Array = entries.slice(page * 12, page * 12 + 12)
 	var grid_header: float = 34 if compact else 52
-	var info_height: float = 106 if compact else 150
+	var info_height: float = 123 if compact else 172
 	var grid_gap: float = 4 if compact else 8
 	var inset: float = 7 if compact else 11
 	var rows: int = maxi(1, ceili(page_entries.size() / 4.0))
@@ -89,7 +89,7 @@ static func build(view: MenuView) -> void:
 	var right_x: float = left.end.x - slot_width - (7 if compact else 11)
 	var portrait_rect := Rect2(slot_x + slot_width + (5 if compact else 9), work_y,
 		right_x - (5 if compact else 9) - slot_x - slot_width - (5 if compact else 9), work_height)
-	view.add_portrait(portrait_rect)
+	view.add_portrait(portrait_rect, true)
 	data["portraitRect"] = portrait_rect
 	data["statsRect"] = Rect2(left.position.x + (7 if compact else 11), stats_y,
 		left.size.x - (14 if compact else 22), stats_height)
@@ -141,7 +141,7 @@ static func paint(view: MenuView) -> void:
 	view.fonts.title(view, "行装与背包", rect.position + Vector2(56 if compact else 78,
 		float(data.header) / 2 + 2), 25 if compact else 40)
 	if not compact or rect.size.x > 760:
-		view.fonts.text(view, "人物、武器与四部位护具共用一套实战参数", rect.position
+		view.fonts.text(view, "悬停或聚焦查看，确认换装", rect.position
 			+ Vector2(220 if compact else 330, float(data.header) / 2 + 4), 11 if compact else 14,
 			RadioPaint.PAPER, "left", 700)
 	var left: Rect2 = data.left
@@ -153,7 +153,6 @@ static func paint(view: MenuView) -> void:
 	if not compact and portrait.size.x > 110:
 		view.fonts.text(view, hero.callsign, Vector2(portrait.get_center().x, portrait.position.y + 17), 11,
 			Color(hero.accent), "center", 900, "mono")
-		view.fonts.text(view, "实战像素外观" if view.session.selected("Hero") == "ranger" and view.session.selected("Skin") == "wanderer" else "荒原行动员", Vector2(portrait.get_center().x, portrait.end.y - 11), 11, RadioPaint.MUTED, "center", 700)
 	view.fonts.text(view, hero.name, left.position + Vector2(left.size.x / 2, 13 if compact else 19),
 		13 if compact else 18, RadioPaint.WHITE, "center", 900)
 	view.fonts.fit(view, hero.passive, left.position + Vector2(left.size.x / 2,
@@ -164,8 +163,8 @@ static func paint(view: MenuView) -> void:
 		Color(0.055, 0.051, 0.039, 0.9))
 	view.fonts.text(view, "战利品格", grid.position + Vector2(14, 17 if compact else 26),
 		15 if compact else 21, RadioPaint.PAPER, "left", 900)
-	view.fonts.text(view, "%d / %d" % [data.entries.size(), int(data.pages) * 12],
-		Vector2(grid.end.x - 18, grid.position.y + (17 if compact else 26)),
+	view.fonts.text(view, "%d 件    第 %d / %d 页" % [data.entries.size(), data.page + 1, data.pages],
+		Vector2(grid.end.x - (125 if data.pages > 1 else 18), grid.position.y + (17 if compact else 26)),
 		11, RadioPaint.MUTED, "right", 700)
 	for index: int in range(data.pageEntries.size(), data.cells.size()):
 		var cell: Rect2 = data.cells[index]
@@ -203,10 +202,10 @@ static func _paint_stats(view: MenuView, rect: Rect2, compact: bool) -> void:
 		var point: Vector2 = rect.position + Vector2(inset + index * (width + gap), title_height)
 		RadioPaint.surface(view, Rect2(point, Vector2(width, height)), false, false, false, Color("393528"))
 		var color: Color = [Color("c97857"), Color("a5a08e"), Color("879468"), RadioPaint.GOLD][index]
-		view.fonts.text(view, ["生命", "护甲", "移动", "增伤"][index], point + Vector2(12, 17),
+		view.fonts.text(view, ["生命", "护甲", "移动", "增伤"][index], point + Vector2(9, height * 0.27),
 			10 if compact else 12, RadioPaint.MUTED, "left", 700)
-		view.fonts.text(view, values[index], point + Vector2(12, height - 24),
-			14 if compact else 22, color, "left", 900)
+		view.fonts.fit(view, values[index], point + Vector2(9, height * 0.69),
+			14 if compact else 22, width - 15, color, "left", 900)
 	view.fonts.fit(view, "射速 %d%%  ·  拾取 %d  ·  锁定 %d%%" % [
 		roundi(float(stats.fireRateMultiplier) * 100), roundi(float(stats.pickupRadius)),
 		roundi(float(stats.lockRangeMultiplier) * 100)], Vector2(rect.position.x + 12,
@@ -220,7 +219,7 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 		return
 	var item: Dictionary = entry.item
 	var accent: Color = ItemPresentation.accent(entry.kind, item, view.session.catalog)
-	view.fonts.text(view, {"weapon": "枪械", "skin": "服饰", "equipment": "护具"}[entry.kind],
+	view.fonts.text(view, {"weapon": "武器", "skin": "服饰", "equipment": "护具"}[entry.kind],
 		rect.position + Vector2(14, 15 if compact else 23), 10 if compact else 12, accent, "left", 900)
 	view.fonts.fit(view, item.name, rect.position + Vector2(65 if compact else 92,
 		15 if compact else 23), 13 if compact else 21, rect.size.x - (78 if compact else 108),
@@ -242,11 +241,22 @@ static func _paint_info(view: MenuView, entry: Dictionary, rect: Rect2, compact:
 					mastery += " +%d铜币" % reward.copper
 				break
 		if not compact or rect.size.y >= 98:
-			view.fonts.fit(view, mastery, Vector2(rect.position.x + 14, rect.end.y - 15 if compact else rect.position.y + 104),
+			view.fonts.fit(view, mastery, Vector2(rect.position.x + 14, rect.position.y + 78 if compact else rect.position.y + 104),
 				11 if compact else 14, rect.size.x - 28, accent, "left", 700 if compact else 900, 10 if compact else 11)
-	if not compact:
-		view.fonts.fit(view, item.description, Vector2(rect.position.x + 14, rect.end.y - 18),
+	if entry.kind == "equipment":
+		view.fonts.fit(view, ItemPresentation.fitting(view.session, item), rect.position + Vector2(14, 78 if compact else 128),
+			13, rect.size.x - 28, RadioPaint.PAPER_LIGHT, "left", 700)
+	elif not compact and entry.kind == "weapon":
+		view.fonts.fit(view, item.description, Vector2(rect.position.x + 14, rect.position.y + 128),
 			13, rect.size.x - 28, RadioPaint.MUTED, "left", 700, 11)
+	var worn: Dictionary = ItemPresentation.wearing(view.session, entry.kind, item)
+	var note: String = "当前槽位为空"
+	if _equipped(view, entry):
+		note = "已装备"
+	elif not worn.is_empty():
+		note = "将替换 " + str(worn.name) + "   /   " + ItemPresentation.stats(entry.kind, worn)
+	view.fonts.fit(view, note, Vector2(rect.position.x + 14, rect.end.y - 18),
+		12 if compact else 14, rect.size.x - 28, RadioPaint.GOLD, "left", 800)
 
 
 static func _equipped(view: MenuView, entry: Dictionary) -> bool:

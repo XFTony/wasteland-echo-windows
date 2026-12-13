@@ -11,6 +11,10 @@ func _init() -> void:
 
 
 func _run() -> void:
+	# Desktop cursor resets during resizing can interleave with injected viewport events.
+	# Only the standalone QA window uses synthetic input exclusively.
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_input_event_callback(func(_event: InputEvent) -> void: pass)
 	var packed: PackedScene = load("res://scenes/game_root.tscn") as PackedScene
 	var game: Node = packed.instantiate()
 	root.add_child(game)
@@ -120,6 +124,7 @@ func _run() -> void:
 	await _snapshot("startup-reduced-motion")
 	quiet_intro._process(0.7)
 	_check(game.get("startup") == null, "reduced motion startup finishes after the shorter static interval")
+	await _test_counter(game, session)
 	await _test_menu_settings(game, session)
 	game.set_process(false)
 	var audio: NativeAudio = game.get("audio")
@@ -130,6 +135,67 @@ func _run() -> void:
 	print("GODOT_UI_INTERACTION " + JSON.stringify({"checks": _checks, "resolutions": 5, "failures": _failures,
 		"scope": "Native viewport pointer, click and navigation events; not physical device acceptance"}))
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _test_counter(game: Node, session: GameSession) -> void:
+	var menu: MenuView = game.get("menu")
+	var original: Dictionary = session.save_data.duplicate(true)
+	original.settings.reducedMotion = false
+	for dimensions: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720)]:
+		root.size = dimensions
+		session.save_data.settings.uiScale = 1.2 if dimensions.x == 960 else 1.0
+		session.action("shop")
+		session.action("stockTab:weapon")
+		await process_frame
+		await process_frame
+		var item: Dictionary = menu.page_data.items[1]
+		var balance: int = session.save_data.currencies.copper
+		await _click_action(menu, "inspectStock:" + item.id)
+		_check(menu.page_data.chosen.id == item.id and session.save_data.currencies.copper == balance, "inspect without paying")
+		await _snapshot("front-stock-%d" % dimensions.y)
+		await _click_action(menu, "stockTab:equipment")
+		_check(menu.page_data.chosen.category == "equipment", "direct armor tab")
+		var before: Dictionary = session.save_data.duplicate(true)
+		var trial: String = ItemPresentation.fitting(session, menu.page_data.definition)
+		_check(session.save_data == before and trial.contains("生命"), "try on without modifying equipment or balance")
+		_check(_action(menu, "buy:" + menu.page_data.chosen.id).disabled, "insufficient funds prevent checkout")
+		await _snapshot("front-armor-%d" % dimensions.y)
+		session.save_data.currencies.copper = 2000
+		session.action("stockTab:equipment")
+		await process_frame
+		await process_frame
+		var coat: Dictionary = menu.page_data.chosen
+		await _click_action(menu, "buy:" + coat.id)
+		_check(session.save_data.equippedEquipment[menu.page_data.definition.slot] == coat.grantId, "equipment purchase wears displayed slot")
+		session.save_data.currencies.copper = balance
+		await _click_action(menu, "stockTab:outfit")
+		_check(menu.page_data.chosen.category == "outfit", "direct outfit tab")
+		await _click_action(menu, "stockTab:weapon")
+		await _click_action(menu, "shopPage:1")
+		_check(menu.page_data.page == 1, "next shelf")
+		await _click_action(menu, "shopPage:0")
+		await _click_action(menu, "inspectStock:" + item.id)
+		await _click_action(menu, "buy:" + item.id)
+		_check(session.save_data.currencies.copper == balance - int(item.price), "precise receipt")
+		_check(menu.gesture == "stamp", "purchase gives receipt stamp")
+		await _snapshot("front-paid-%d" % dimensions.y)
+		_check(_action(menu, "buy:" + item.id) == null, "owned goods cannot be bought twice")
+		await _click_action(menu, "selectWeapon:" + item.grantId)
+		_check(session.selected("Weapon") == item.grantId, "direct swap")
+		session.save_data.unlockedWeapons = session.catalog.all("weapons").keys()
+		session.action("inventory")
+		await process_frame
+		await process_frame
+		await _snapshot("front-bag-%d" % dimensions.y)
+		await _click_action(menu, "inventoryPage:1")
+		await _snapshot("front-bag-second-%d" % dimensions.y)
+		_check(menu.page_data.page == 1, "second pocket page")
+		session.save_data.clear()
+		session.save_data.merge(original.duplicate(true))
+		session.inventory_page = 0
+		session.action("back")
+		session.action("back")
+	session.store.persist()
 
 
 func _test_menu_settings(game: Node, session: GameSession) -> void:
@@ -158,7 +224,12 @@ func _test_menu_settings(game: Node, session: GameSession) -> void:
 			"%s assist and gamepad controls are reachable" % dimensions)
 		tab = _action(menu, "settingsSection:assists")
 		_check(tab != null and tab.position == tab_position, "section changes keep navigation in place")
+		await _click_action(menu, "toggle:reducedMotion")
+		_check(session.save_data.settings.reducedMotion, "reduced motion available for legacy settings")
+		menu.feedback("shopPage:1", "page")
+		_check(menu.motion == 1.0, "no visual offset in reduced mode")
 		await _snapshot("front-assists-%d" % dimensions.y)
+		await _click_action(menu, "toggle:reducedMotion")
 		await _click_action(menu, "settingsSection:controls")
 		var bind_count: int = 0
 		for region: Dictionary in menu.action_regions():

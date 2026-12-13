@@ -7,12 +7,12 @@ const RARITY_LABELS: Dictionary = {"standard": "标准行装", "advanced": "精�
 
 static func accent(kind: String, item: Dictionary, catalog: GameCatalog) -> Color:
 	if item.is_empty():
-		return Color("5f5d54")
+		return RadioPaint.MUTED
 	if kind == "weapon":
 		return Color(catalog.metadata.icons.rangeBands.get(item.rangeBand, {}).get("color", "#d2a64f"))
 	if kind == "skin":
-		return Color(item.get("accent", "#b55238"))
-	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else Color("879468")
+		return Color(item.get("accent", "#b55238")).lightened(0.43)
+	return Color("d7b75b") if item.get("rarity") == "prototype" else Color("8ba4a0") if item.get("rarity") == "advanced" else Color("b8c790")
 
 
 static func weapon_summary(weapon: Dictionary) -> Array[String]:
@@ -73,3 +73,39 @@ static func meta(kind: String, item: Dictionary, catalog: GameCatalog) -> String
 	if kind == "skin":
 		return "永久行动服饰"
 	return str(SLOT_LABELS[item.slot]) + " · " + str(RARITY_LABELS.get(item.rarity, item.rarity))
+
+
+## Compare like slots without mutating the current save.
+static func wearing(session: GameSession, kind: String, candidate: Dictionary) -> Dictionary:
+	if kind == "weapon":
+		return session.catalog.parameters("weapons", session.selected("Weapon"))
+	if kind == "skin":
+		return session.catalog.parameters("skins", session.selected("Skin"))
+	var id: Variant = session.save_data.equippedEquipment.get(candidate.slot)
+	return session.catalog.parameters("equipment", id) if id is String and not id.is_empty() else {}
+
+
+static func fitting(session: GameSession, item: Dictionary) -> String:
+	var catalog: GameCatalog = session.catalog
+	var base: Dictionary = LoadoutRules.base_stats(catalog.parameters("modes", "endless"))
+	var hero: Dictionary = catalog.parameters("heroes", session.selected("Hero"))
+	var current: Dictionary = LoadoutRules.calculate(base, hero, session.save_data, catalog)
+	var trial: Dictionary = {
+		"equippedEquipment": session.save_data.equippedEquipment.duplicate(),
+		"ownedEquipment": session.save_data.ownedEquipment.duplicate(),
+	}
+	trial.equippedEquipment[item.slot] = item.id
+	if item.id not in trial.ownedEquipment:
+		trial.ownedEquipment.append(item.id)
+	var fitted: Dictionary = LoadoutRules.calculate(base, hero, trial, catalog)
+	var changes: PackedStringArray = []
+	for pair: Array in [["maxHp", "生命"], ["armor", "护甲"], ["speed", "移速"],
+		["damageMultiplier", "伤害"], ["fireRateMultiplier", "射速"], ["pickupRadius", "拾取"],
+		["copperMultiplier", "铜币"], ["lockRangeMultiplier", "锁定"]]:
+		var key: String = pair[0]
+		var percent: bool = key == "armor" or key.ends_with("Multiplier")
+		var unit: float = 100.0 if percent else 1.0
+		var change: int = roundi(fitted[key] * unit) - roundi(current[key] * unit)
+		if change != 0:
+			changes.append("%s%+d%s" % [pair[1], change, "百分点" if percent else ""])
+	return "换装后  " + "  ".join(changes) if not changes.is_empty() else "换装后面板数值不变"

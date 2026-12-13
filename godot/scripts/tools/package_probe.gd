@@ -15,6 +15,8 @@ func run(game: Node) -> void:
 	for item: Dictionary in catalog.metadata.assets:
 		if assets.texture(item.id) == null:
 			_failures.append("Missing packed image: " + str(item.id))
+	if audio._foley.size() != 16 or audio._foley.values().has(null):
+		_failures.append("Missing field-life foley")
 	for item: Dictionary in catalog.metadata.audio:
 		if audio._stream(item.id) == null:
 			_failures.append("Missing packed audio: " + str(item.id))

@@ -2,6 +2,8 @@ class_name BattleView
 extends Control
 ## HUD and modal pages use native focusable controls over the live world.
 
+const Story = preload("res://scripts/presentation/field_story.gd")
+
 signal action_requested(command: String)
 
 const MARKET_TABS: Array = [
@@ -14,6 +16,8 @@ var fonts := UiFonts.new()
 var _buttons: Array[Control] = []
 var _market_cards: Array[Dictionary] = []
 var _market_frame: Dictionary = {}
+var _market_readout: String = ""
+var _market_pointer := Vector2(-1, -1)
 var _market_action: RadioButton
 var _tutorial_action: RadioButton
 var _swap_action: RadioButton
@@ -55,6 +59,13 @@ func _update_running_controls() -> void:
 		_tutorial_action.position = _tutorial_rect().position + Vector2(292, 82)
 
 
+func _update_market_note() -> void:
+	var note: String = _market_note()
+	if note != _market_readout:
+		_market_readout = note
+		queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
 	var previous_gamepad: bool = _using_gamepad
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
@@ -67,6 +78,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.2:
 		_using_gamepad = bool(model.save.settings.gamepadEnabled) if model != null else false
 		_set_navigation_focus(_using_gamepad)
+	if not _market_cards.is_empty() and event is InputEventMouse:
+		_market_pointer = get_global_transform_with_canvas().affine_inverse() * event.position
+		_update_market_note()
 	if previous_gamepad != _using_gamepad:
 		queue_redraw()
 
@@ -90,6 +104,8 @@ func refresh() -> void:
 		button.queue_free()
 	_buttons.clear()
 	_market_cards.clear()
+	_market_readout = ""
+	_market_pointer = Vector2(-1, -1)
 	_market_action = null
 	_tutorial_action = null
 	var dimensions: Vector2 = get_viewport_rect().size
@@ -290,6 +306,8 @@ func _set_navigation_focus(enabled: bool) -> void:
 
 func _remember_focus(command: String) -> void:
 	_last_focused_action = command
+	if not _market_cards.is_empty():
+		_update_market_note.call_deferred()
 
 
 func _draw_hud(view_width: float) -> void:
@@ -374,7 +392,9 @@ func _draw_running_hints() -> void:
 			primary = item
 			break
 	if not primary.is_empty() or _market_action.visible:
-		RadioPaint.surface(self, Rect2(size.x - 314, size.y - 118, 300, 66), true, true)
+		var interact: bool = _market_action.visible
+		RadioPaint.surface(self, Rect2(size.x - 314, size.y - 118, 300, 66), interact, interact,
+			interact, RadioPaint.PAPER_LIGHT if interact else Color("282a23ec"))
 		var key: String = "A" if _using_gamepad else SettingsPage.key_label(str(model.save.keyBindings.get("interact", "Enter")))
 		var label: String = "塔台支援"
 		if not primary.is_empty():
@@ -392,10 +412,10 @@ func _draw_running_hints() -> void:
 				label = key + " · 进入交易站"
 			RunSimulation.Interaction.RECOVER:
 				label = key + " · 回收附近塔台"
-		fonts.fit(self, label, Vector2(size.x - 279, size.y - 100), 14, 256, RadioPaint.INK, "left", 900, 11)
+		fonts.fit(self, label, Vector2(size.x - 302, size.y - 100), 14, 274, RadioPaint.INK if interact else RadioPaint.WHITE, "left", 900, 11)
 		var deploy_key: String = "Y" if _using_gamepad else SettingsPage.key_label(str(model.save.keyBindings.get("deployTurret", "KeyT")))
 		var capacity: int = model.catalog.metadata.survival.turret.maxCount
-		fonts.text(self, "塔台 %d/%d · 库存 %d · %s 部署" % [run.structures.size(), capacity, run.turretKits, deploy_key], Vector2(size.x - 302, size.y - 75), 12, Color("625238"), "left", 700)
+		fonts.text(self, "塔台 %d/%d · 库存 %d · %s 部署" % [run.structures.size(), capacity, run.turretKits, deploy_key], Vector2(size.x - 302, size.y - 75), 12, RadioPaint.INK if interact else RadioPaint.MUTED, "left", 700)
 	if run.tutorial.active:
 		var steps: Array = model.catalog.metadata.tutorialSteps
 		var step: Dictionary = steps[int(run.tutorial.stepIndex)]
@@ -665,6 +685,23 @@ func _build_market() -> void:
 	_button("fieldClose", "返回战斗", Rect2(frame.end.x - pad - 166, frame.end.y - 60, 166, 40), true)
 
 
+func _market_note() -> String:
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	var pointer: Vector2 = _market_pointer
+	for card: Dictionary in _market_cards:
+		var box: Rect2 = card.rect
+		if _navigation_focus_enabled:
+			if not owner is RadioButton or not box.has_point(owner.position + owner.size / 2):
+				continue
+		elif not box.has_point(pointer):
+			continue
+		var item: Dictionary = card.item
+		if card.gun:
+			return str(item.name) + "   /   " + " · ".join(ItemPresentation.weapon_summary(item))
+		return str(item.name) + "   /   " + str(item.detail)
+	return ""
+
+
 func _draw_market() -> void:
 	if not model.run.fieldMarket.get("pendingWeaponChange", {}).is_empty():
 		_draw_weapon_confirmation()
@@ -686,6 +723,8 @@ func _draw_market() -> void:
 		"supplies": "恢复生命、强化属性，或调校当前武器",
 		"support": "购买塔台套件，补充部署库存",
 	}.get(tab, "")
+	if not _market_readout.is_empty():
+		subtitle = _market_readout
 	fonts.fit(self, subtitle, frame.position + Vector2(pad, 58), 12 if compact else 14,
 		frame.size.x - pad * 2 - 200, RadioPaint.MUTED, "left", 700, 10)
 	var wallet := Rect2(frame.end.x - pad - 178, frame.position.y + 20, 178, 42)
@@ -743,7 +782,7 @@ func _draw_market_card(card: Dictionary, tab: String, compact: bool) -> void:
 		18 if compact else 22, text_width, RadioPaint.INK, 900)
 	var lines: Array[String] = []
 	if card.gun:
-		var texture: Texture2D = assets.weapon_texture(item.id)
+		var texture: Texture2D = assets.item_texture("weapon", item.id)
 		if texture != null:
 			var factor: float = minf((icon_size - 8) / texture.get_width(), (icon_size - 12) / texture.get_height())
 			var dimensions: Vector2 = texture.get_size() * factor
@@ -877,6 +916,14 @@ func _draw_pause() -> void:
 		21, RadioPaint.PAPER, "right", 900, "mono")
 	draw_line(point + Vector2(25, 64 if compact else 76),
 		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), Color("564f3c"))
+	if size.y >= 510 and model.field_operation.phase != FieldOperation.Phase.DISABLED:
+		var live: bool = model.field_operation.calibrated_at > 0
+		var slip := Rect2(rect.position.x, rect.end.y + 12, rect.size.x, 47)
+		RadioPaint.surface(self, slip, true, true)
+		RadioPaint.paper_clip(self, slip.position + Vector2(11, -4), 23)
+		fonts.fit(self, "回音" if live else "遗物", slip.position + Vector2(20, 24), 14, 54, RadioPaint.ORANGE, "left", 900)
+		fonts.fit(self, Story.note(model.run.mapId, 2 if live else 1), slip.position + Vector2(78, 24),
+			14, slip.size.x - 96, RadioPaint.INK, "left", 700)
 	var help: String = "手柄 Menu / B 继续 · A 确认" if _using_gamepad else "P / Esc 继续 · 方向键选择"
 	if not model.relay.chips.is_empty():
 		help = "芯片   " + RelayView.chip_names(model.relay)

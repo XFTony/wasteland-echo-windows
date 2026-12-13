@@ -11,6 +11,10 @@ func _init() -> void:
 
 func _run() -> void:
 	var catalog: GameCatalog = load("res://content/game_catalog.tres") as GameCatalog
+	for cue: String in ["dial", "stamp", "page", "slip"]:
+		var sample: AudioStreamWAV = NativeAudio.material_wave(cue)
+		_check(sample.get_length() > 0.05 and sample.get_length() < 0.25, "short foley " + cue)
+		_check(sample.data == NativeAudio.material_wave(cue).data, "repeatable foley " + cue)
 	var controls := GameInput.new()
 	var codes: Array[String] = ["KeyW", "KeyA", "KeyS", "KeyD", "Digit1", "Space", "Enter",
 		"Escape", "Backspace", "Tab", "ArrowUp", "Numpad0", "Numpad9", "NumpadEnter",
@@ -45,6 +49,10 @@ func _run() -> void:
 	var audio := NativeAudio.new()
 	root.add_child(audio)
 	audio.configure(catalog)
+	_check(audio._foley.size() == 16, "four desk and twelve step recordings imported")
+	for id: String in audio._foley:
+		var clip: AudioStreamWAV = audio._foley[id]
+		_check(clip != null and clip.mix_rate == 24000 and clip.get_length() > 0.035 and clip.get_length() < 0.55, id + " valid sample")
 	var settings: Dictionary = catalog.default_save.settings.duplicate()
 	settings.musicMuted = true
 	audio.synchronize(0, null, settings)
@@ -56,9 +64,14 @@ func _run() -> void:
 	audio.consume([{"type": "runStart"}, shot, shot])
 	_check(int(audio._shot_counters.scrap_pistol) == 1, "duplicate attack audio suppressed")
 	_check(audio._pending.size() == 1, "mechanical tail is delayed")
+	audio.footfall("sand")
+	audio.footfall("stone")
+	_check(audio._step_index == 1, "contacts inside minimum interval are suppressed")
 	var before: float = audio._clock
 	audio.set_suspended(true)
 	audio.synchronize(1, null, settings)
+	audio.footfall("rail")
+	_check(audio._step_index == 1, "no footfalls during focus suspension")
 	_check(audio._clock == before, "focus suspension freezes scheduled audio")
 	audio.set_suspended(false)
 	settings.sfxMuted = true

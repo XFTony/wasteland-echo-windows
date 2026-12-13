@@ -24,6 +24,8 @@ func _run() -> void:
 		var option: Dictionary = catalog.parameters("upgrades", id)
 		var texture: Texture2D = CombatArt.icon(catalog, id)
 		var profile: UpgradeCardArtLayout = CombatArt.card_layout(option.family, option.rarity)
+		if texture.resource_path.ends_with("/focusProtocol.webp"):
+			_check(UpgradeGlyph.bitmap_ink(texture).end.y == 85, "optics exclude adjacent atlas row")
 		for dimensions: Vector2 in [Vector2(216, 396), Vector2(292, 480), Vector2(584, 960)]:
 			var region: Rect2 = profile.illustration_for(dimensions)
 			var placed: Rect2 = UpgradeGlyph.fitted_bitmap_rect(texture, region)

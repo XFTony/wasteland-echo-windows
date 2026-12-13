@@ -2,6 +2,8 @@ class_name MenuView
 extends Control
 ## Layout arithmetic follows the reference pages; interaction uses native Controls.
 
+const Story = preload("res://scripts/presentation/field_story.gd")
+
 var session: GameSession
 var assets: AssetStore
 var fonts: UiFonts
@@ -10,6 +12,31 @@ var _buttons: Array[RadioButton] = []
 var _portrait: CharacterVisual
 var _gradient: GradientTexture2D
 var _refresh_queued: bool = false
+var motion: float = 1.0
+var gesture: String = ""
+var gesture_action: String = ""
+var _motion_tween: Tween
+
+
+func feedback(command: String, kind: String) -> void:
+	if _motion_tween != null:
+		_motion_tween.kill()
+	gesture = kind
+	gesture_action = command
+	_set_motion(1.0)
+	if bool(session.save_data.settings.get("reducedMotion", false)) or kind == "click" or not visible:
+		return
+	_set_motion(0.0)
+	_motion_tween = create_tween()
+	_motion_tween.tween_method(_set_motion, 0.0, 1.0, 0.24 if kind == "page" else 0.17)
+
+
+func _set_motion(progress: float) -> void:
+	motion = progress
+	queue_redraw()
+	for button: RadioButton in _buttons:
+		if button.action_id == gesture_action or gesture == "page" or gesture == "stamp":
+			button.queue_redraw()
 
 
 func setup(game_session: GameSession, asset_store: AssetStore) -> void:
@@ -118,6 +145,9 @@ func _refresh() -> void:
 			WorkshopPage.build(self)
 		GameSession.Page.RELAY_ARCHIVE:
 			add_action_button("back", "返回部署", Rect2(size.x - 192, 31, 152, 38))
+	if session.page == GameSession.Page.SHOP and not page_data.chosen.is_empty():
+		if previous_focus.get_slice(":", 0) in ["buy", "equip", "selectWeapon", "selectSkin", "shopPage"]:
+			previous_focus = "inspectStock:" + str(page_data.chosen.id)
 	for button: RadioButton in _buttons:
 		if visible and not button.disabled and not previous_focus.is_empty() and button.action_id == previous_focus:
 			button.grab_focus()
@@ -164,13 +194,13 @@ func draw_item_icon(kind: String, id: String, center: Vector2, icon_size: float)
 	draw_texture_rect(texture, Rect2(center - dimensions / 2, dimensions), false)
 
 
-func add_portrait(rect: Rect2) -> void:
+func add_portrait(rect: Rect2, in_bag: bool = false) -> void:
 	_portrait = CharacterVisual.new()
 	_portrait.hero_id = session.selected("Hero")
 	_portrait.skin_id = session.selected("Skin")
 	_portrait.weapon_id = session.selected("Weapon")
-	_portrait.position = rect.position + Vector2(rect.size.x * 0.43, rect.size.y * 0.87)
-	_portrait.pixel_scale = maxf(1, floorf(minf(rect.size.x / 55, rect.size.y / 50)))
+	_portrait.position = rect.position + Vector2(rect.size.x * (0.38 if in_bag else 0.43), rect.size.y * 0.87)
+	_portrait.pixel_scale = maxf(1, floorf(minf(rect.size.x / (69 if in_bag else 55), rect.size.y / 50)))
 	_portrait.configure(session.catalog, assets)
 	_portrait.update_aim(-0.16)
 	add_child(_portrait)
@@ -306,8 +336,8 @@ func _draw_deployment() -> void:
 		Color(0.055, 0.051, 0.039, 0.9))
 	fonts.title(self, "作战部署", margin + Vector2(14 if compact else 24,
 		float(layout.header) * 0.42), 25 if compact else 43)
-	fonts.text(self, "把行装准备好，再走进荒原。", margin + Vector2(15 if compact else 26,
-		float(layout.header) * 0.8), 10 if compact else 12, RadioPaint.MUTED, "left", 600)
+	fonts.fit(self, Story.note(session.selected("Map"), 0), margin + Vector2(15 if compact else 26,
+		float(layout.header) * 0.8), 10 if compact else 12, 247 if compact else 460, RadioPaint.PAPER, "left", 600)
 	var left: Rect2 = layout.left
 	var right: Rect2 = layout.right
 	draw_rect(left, Color(0.106, 0.114, 0.086, 0.88))
@@ -321,11 +351,15 @@ func _draw_deployment() -> void:
 	selector_area -= (14 if compact else 25) + gap * 5
 	var selector_height: float = selector_area * 0.44
 	var map: Dictionary = session.catalog.parameters("maps", session.selected("Map"))
+	var photo := Rect2(right.position.x + 8, y + 6, right.size.x - 16, selector_height - 12)
+	RadioPaint.surface(self, photo.grow(4), true)
+	RadioPaint.horizon(self, photo, session.selected("Map"))
+	RadioPaint.paper_clip(self, Vector2(photo.end.x - 53, photo.position.y - 4))
 	fonts.text(self, "战区地图", Vector2(right.position.x + (12 if compact else 22),
-		y + (13 if compact else 22)), 11 if compact else 13, Color("a0a671"), "left", 900)
+		y + (13 if compact else 22)), 11 if compact else 13, RadioPaint.WHITE, "left", 900)
 	fonts.fit(self, map.name, Vector2(right.get_center().x, y + selector_height * (0.48 if compact else 0.46)),
-		16 if compact else 24, right.size.x - 160, RadioPaint.WHITE, "center", 900, 12)
-	fonts.fit(self, map.description, Vector2(right.get_center().x, y + selector_height * 0.72),
+		19 if compact else 28, right.size.x - 160, RadioPaint.WHITE, "center", 900, 12)
+	fonts.fit(self, map.description, Vector2(right.get_center().x, y + selector_height * 0.75),
 		10 if compact else 13, right.size.x - 145, RadioPaint.PAPER, "center", 700, 10)
 	var detail_y: float = y + selector_height + gap
 	var text_x: float = right.position.x + (18 if compact else 30)

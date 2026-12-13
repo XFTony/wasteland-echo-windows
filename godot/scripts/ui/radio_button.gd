@@ -1,6 +1,6 @@
 class_name RadioButton
 extends Button
-## Native focus and activation retain the original custom paper/cloth appearance.
+## Shared native mouse, controller and keyboard targets.
 
 signal action_requested(action_id: String)
 
@@ -40,16 +40,35 @@ func _ready() -> void:
 	pressed.connect(_on_pressed)
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
+	if action_id.begins_with("relayChoice:"):
+		mouse_entered.connect(_refresh_focus)
+		mouse_exited.connect(_refresh_focus)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+
+
+func _refresh_focus() -> void:
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused is RadioButton:
+		focused.queue_redraw()
 
 
 func _draw() -> void:
 	if fonts == null:
 		return
 	var active: bool = not disabled and (is_hovered() or has_focus())
+	if action_id.begins_with("relayChoice:") and has_focus():
+		var hovered: Control = get_viewport().gui_get_hovered_control()
+		if hovered is RadioButton and hovered != self and hovered.action_id.begins_with("relayChoice:"):
+			active = false
+	if action_id.begins_with("inspectStock:"):
+		_draw_stock(active)
+		return
 	if not camp_symbol.is_empty():
 		_draw_camp_action(active)
+		return
+	if action_id.begins_with("relayChoice:"):
+		_draw_relay_slip(active)
 		return
 	if hit_only:
 		if active and has_focus():
@@ -60,13 +79,27 @@ func _draw() -> void:
 		return
 	var offset: float = 2 if is_pressed() else -2 if active and menu_choice else -1 if active else 0
 	var rect := Rect2(Vector2(0, offset), size)
+	var desk: MenuView = get_parent() as MenuView
+	if desk != null and desk.motion < 1.0 and item_mode:
+		if desk.gesture == "page":
+			draw_set_transform(Vector2(0, -9 * pow(1.0 - desk.motion, 2)))
+		elif desk.gesture == "stamp" and action_id == desk.gesture_action:
+			draw_set_transform(Vector2(0, 3 * sin(desk.motion * PI)))
 	var knob: bool = size.x <= 56 and size.y <= 56 and size.x / size.y > 0.65 and size.x / size.y < 1.5
-	if knob:
+	if item_mode:
+		RadioPaint.pocket(self, rect, equipped or active)
+	elif knob:
 		var radius: float = minf(size.x, size.y) * 0.42
 		draw_circle(Vector2(size.x / 2, offset + size.y / 2 + 2), radius, Color("131710"))
 		draw_circle(Vector2(size.x / 2, offset + size.y / 2), radius,
 			Color("716044") if active else Color("423f30"))
-		draw_arc(Vector2(size.x / 2, offset + size.y / 2), radius, 0, TAU, 32, Color("988362"), 1)
+		var center := Vector2(size.x / 2, offset + size.y / 2)
+		draw_arc(center, radius, 0, TAU, 32, Color("988362"), 1)
+		var angle: float = -PI / 2
+		if desk != null and desk.gesture == "dial" and desk.gesture_action == action_id:
+			angle += (-1 if caption in ["‹", "−", "-"] else 1) * sin(PI * desk.motion) * 1.6
+		draw_line(center + Vector2.from_angle(angle) * (radius - 5),
+			center + Vector2.from_angle(angle) * radius, RadioPaint.PAPER_LIGHT, 2)
 	else:
 		var fill: Color = Color("393a2d") if active or item_mode and equipped else Color("23271f") if menu_choice or slot_mode else Color("2b2b22")
 		if primary:
@@ -90,25 +123,25 @@ func _draw() -> void:
 			if not action_id.is_empty() and size.y >= 58:
 				fonts.text(self, "卸", Vector2(size.x - 9, offset + 12), 10, RadioPaint.MUTED, "right", 900, "mono")
 		else:
-			fonts.text(self, "空", Vector2(size.x / 2, offset + size.y / 2 + 4), 9 if slot_compact else 12, Color("746e5f"), "center", 800)
+			fonts.text(self, "空", Vector2(size.x / 2, offset + size.y / 2 + 4), 9 if slot_compact else 12, RadioPaint.MUTED, "center", 800)
 	elif item_mode:
 		var compact: bool = size.x < 140
 		if item_number > 0:
-			fonts.text(self, "%02d" % item_number, Vector2(6, 11 if compact else 14),
+			fonts.text(self, "%02d" % item_number, Vector2(9, 12 if compact else 14),
 				10 if compact else 11, Color("94886e"), "left", 700, "mono")
 		if item_image != null:
 			var maximum: float = minf(size.x * 0.72, minf(size.y * 0.56, 46 if compact else 70))
 			var scale: float = minf(maximum * 0.95 / item_image.get_width(),
 				maximum * 0.84 / item_image.get_height())
 			var dimensions: Vector2 = item_image.get_size() * scale
-			draw_texture_rect(item_image, Rect2(Vector2(size.x / 2, offset + size.y * 0.46)
+			draw_texture_rect(item_image, Rect2(Vector2(size.x / 2, offset + size.y * 0.44)
 				- dimensions / 2, dimensions), false)
 		if size.y >= 52:
-			fonts.fit(self, caption, Vector2(size.x / 2, offset + size.y - (9 if compact else 12)),
+			fonts.fit(self, caption, Vector2(size.x / 2, offset + size.y - (14 if compact else 16)),
 				10 if compact else 12, size.x - 9, RadioPaint.WHITE, "center", 900, 10)
 		if equipped:
-			fonts.text(self, "E", Vector2(size.x - 7, 11 if compact else 13),
-				10 if compact else 11, slot_accent, "right", 900, "mono")
+			fonts.text(self, "已装", Vector2(size.x - 9, 12 if compact else 14),
+				10 if compact else 11, RadioPaint.PAPER_LIGHT, "right", 900)
 	elif crew:
 		var compact: bool = size.y < 70
 		var pad: float = 12 if compact else 22
@@ -134,11 +167,26 @@ func _draw() -> void:
 	else:
 		fonts.fit(self, caption, Vector2(size.x / 2, offset + size.y / 2 + 1), caption_size,
 			size.x * 0.82, color, "center", 900)
-		if size.x > 140 and size.y >= 40:
+		if size.x > 140 and size.y >= 40 and not action_id.begins_with("buy:"):
 			RadioPaint.radio_mark(self, Vector2(12, offset + size.y / 2 - 9),
 				Color("705639") if primary else RadioPaint.GOLD, 0.7)
 	if not disabled and has_focus():
 		RadioPaint.focus_ink(self, Rect2(Vector2(-3, offset - 3), size + Vector2(6, 7)))
+
+
+func _draw_relay_slip(active: bool) -> void:
+	var strip := Rect2(14, size.y - 57 + (2 if is_pressed() else 0), size.x - 28, 40)
+	if active:
+		RadioPaint.paper_clip(self, Vector2(28, -3), 31)
+		RadioPaint.surface(self, strip, false, not is_pressed(), false, Color("893d27"))
+		var center := Vector2(strip.position.x + 22, strip.get_center().y)
+		draw_arc(center, 10, -0.4, TAU - 0.7, 24, RadioPaint.PAPER, 1.5)
+		draw_polyline(PackedVector2Array([center + Vector2(-5, 0), center + Vector2(-1, 4),
+			center + Vector2(9, -7)]), RadioPaint.PAPER_LIGHT, 2)
+	else:
+		draw_line(strip.position, Vector2(strip.end.x, strip.position.y), RadioPaint.PAPER_EDGE)
+	fonts.fit(self, caption, strip.get_center(), 15, strip.size.x - 76,
+		RadioPaint.WHITE if active else Color("664b2e"), "center", 900)
 
 
 func _on_pressed() -> void:
@@ -217,3 +265,30 @@ func _draw_toggle(active: bool) -> void:
 		RadioPaint.PAPER if on else RadioPaint.MUTED, "right", 700)
 	if has_focus():
 		RadioPaint.focus_ink(self, Rect2(Vector2.ZERO, size))
+
+
+func _draw_stock(active: bool) -> void:
+	var mid: float = size.x / 2
+	var compact: bool = size.y < 153
+	var tag_h: float = 41 if compact else 53
+	var top: float = size.y - tag_h - 5
+	var stage := Rect2(4, 2, size.x - 8, maxf(16, top - 3))
+	if active or equipped:
+		draw_rect(stage, Color("d797401c"))
+	if item_image != null:
+		var bounds: Rect2 = UpgradeGlyph.fitted_bitmap_rect(item_image, stage)
+		var dims: Vector2 = bounds.size.round()
+		var at: Vector2 = (stage.get_center() - dims / 2).round()
+		var source: Rect2 = UpgradeGlyph.bitmap_ink(item_image)
+		draw_texture_rect_region(item_image, Rect2(at + Vector2(2, 4), dims), source, Color(0, 0, 0, 0.58))
+		draw_texture_rect_region(item_image, Rect2(at, dims), source)
+	var tag := Rect2(6, top, size.x - 12, tag_h)
+	RadioPaint.surface(self, tag, true, true, false, RadioPaint.PAPER_LIGHT if active or equipped else Color("c4ad81"))
+	fonts.fit(self, caption, Vector2(mid, top + tag_h * 0.30), 14 if compact else 17,
+		tag.size.x - 20, RadioPaint.INK, "center", 900)
+	fonts.fit(self, detail, Vector2(mid, top + tag_h * 0.71), 12 if compact else 14,
+		tag.size.x - 20, Color("743522") if equipped else Color("523b25"), "center", 800)
+	if equipped:
+		RadioPaint.paper_clip(self, tag.position + Vector2(5, -5), 20)
+	if active:
+		draw_line(Vector2(13, tag.end.y - 4), Vector2(size.x - 14, tag.end.y - 5), RadioPaint.ORANGE, 3)

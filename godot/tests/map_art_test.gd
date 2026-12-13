@@ -30,12 +30,15 @@ func _run() -> void:
 		view.configure(model, assets, map)
 		model.start_run({"mapId": id, "seed": 88, "tutorial": false, "layout": map.current_layout()})
 		view.synchronize()
-		_check(map.has_painted_ground() == (id == "echo_district"), id + " painted-ground pilot is limited to old town")
+		_check(map.has_painted_ground(), id + " uses continuous terrain")
 		_check(layer.visible != map.has_painted_ground(), id + " only one opaque ground renderer is active")
-		if id == "echo_district":
+		if map.has_painted_ground():
 			var painted: EchoGround = map.get_node("IllustratedGround") as EchoGround
 			var surface: ShaderMaterial = painted._surface.material as ShaderMaterial
 			_check(int(surface.get_shader_parameter("road_count")) == original.layout.roads.size(), "painted road union uses the actual layout")
+			if id == "freight_nexus":
+				_check(painted._stamps.any(func(mark: Dictionary) -> bool:
+					return mark.key == "rail" and is_equal_approx(mark.angle, PI / 2)), "vertical freight loop")
 			var clean_crossings: bool = true
 			for stamp: Dictionary in painted._stamps:
 				if stamp.key != "curb":
@@ -51,6 +54,26 @@ func _run() -> void:
 		_check(view._enemy_visuals.size() == model.enemies.size(), id + " enemies have independent depth visuals")
 		var prop: MapPropVisual = view._prop_visuals[0]
 		_check(is_equal_approx(prop.position.y, prop.base_rect.end.y), id + " prop sort anchor is ground baseline")
+		var center := Vector2.ONE * (model.world_size / 2)
+		var prop_point: Vector2 = WorldView.Story.location(id, center)
+		_check(not original.layout.obstacles.any(func(o: Dictionary) -> bool:
+			return Rect2(o.x, o.y, o.w, o.h).grow(32).has_point(prop_point)), id + " clue is clear of walls")
+		_check(WorldView.Story.note(id, 1) != WorldView.Story.note(id, 2), id + " reply after calibration")
+		var expected: String = "rail" if id == "freight_nexus" else "stone"
+		_check(view.surface_at(center) == expected, id + " surface follows actual spawn")
+		if id == "red_basin":
+			_check(view.surface_at(Vector2(12, 12)) == "sand", "sand away from roads")
+		var actor: CharacterVisual = view._player
+		var contacts: int = 0
+		var walker: Dictionary = model.run.player.duplicate()
+		for tick: int in range(34):
+			walker.x += 2
+			actor.sample(walker, (tick + 1) / 60.0, {}, null)
+			if actor.landed:
+				contacts += 1
+		_check(contacts == 2, id + " two contacts per stride")
+		actor.sample(walker, 0.8, {}, null)
+		_check(not actor.landed and actor.stride_weight == 0.0, "idle settles without footsteps")
 		model.release_entities()
 		model.run.player.x = prop.base_rect.get_center().x
 		model.run.player.y = prop.base_rect.position.y - 15

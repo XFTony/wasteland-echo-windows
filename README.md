@@ -23,6 +23,18 @@ Windows · 精细像素 · 俯视角生存射击
 
 > **当前为 Godot 原生开发预览，内部版本 `1.5.0-alpha.1`。** `main` 是当前源码入口；还没有公开的 Windows Release。实体手柄、低配电脑、系统显示缩放与长局性能仍待实机验收。[已验证范围与待办](godot/migration_status.json)
 
+[界面审查、实机对照与设计依据](docs/design/field-radio-ui.md)
+
+[物品陈列、界面动效与战区实机对照](docs/design/material-pass.md) · 在设置的「战斗与手柄」中可开启减少动态。
+
+[角色步态、三段遗物故事与声音来源](docs/design/field-life.md)
+
+## 营地整备
+
+进入拾荒者商栈，先选货签查看同部位装备和交易后的余额，再确认购入。已拥有的物品能直接换上。[美术基调与同类作品调研](docs/design/camp-kit.md)
+
+![货架和账单](docs/screenshots/current/shelves.png)
+
 ## 双武器接力
 
 第 8 秒选择副武器。默认按 V 换装，满能触发组合技，左 Shift 消耗 30 点能量闪避。部署页可以切换委托或返回经典生存。[接力规则、15 款作品调研和 24 局对照](docs/design/weapon-relay.md)
@@ -46,9 +58,9 @@ Windows · 精细像素 · 俯视角生存射击
 
 以下均来自原生 Godot 测试窗口；战斗与卡面使用隔离验收场景，便于检查表现，不代表真人游玩成绩。截图来源见[展示素材记录](docs/screenshots/current/README.md)。
 
-| 回声旧城 · 交易站与街区 | 武器反馈 · 电链攻击 |
+| 回声旧城 · 部署 | 接力战斗 · 实机 HUD |
 |---|---|
-| ![回声旧城的绘画地面、建筑接地与交易站](docs/screenshots/current/echo-district.png) | ![雷索发射器的实际攻击与命中特效](docs/screenshots/current/combat.png) |
+| ![回声旧城战区选择和委托预览](docs/screenshots/current/echo-district.png) | ![接力战斗状态与HUD](docs/screenshots/current/combat.png) |
 
 **战地改造 · 实体卡面与独立改件插图**
 
@@ -78,7 +90,7 @@ cd wasteland-echo-windows
 <details>
 <summary>本机已有的 Windows 内部试玩包</summary>
 
-当前流派与交易站试玩包位于 `output/builds-market/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动流派试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
+电台界面试玩包位于 `output/field-life/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动电台界面试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
 
 Windows 安装器、便携包及校验值待发布验收后统一放入 [Releases](https://github.com/XFTony/wasteland-echo-windows/releases)。源码 ZIP 不是可直接运行的游戏安装包。
 

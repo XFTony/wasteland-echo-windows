@@ -302,7 +302,20 @@ func _test_view() -> void:
 	var session: GameSession = _game.get("session")
 	session.save_data.tutorialSkipped = true
 	session.action("start")
+	var art: AssetStore = _game.get("assets")
+	for id: String in session.catalog.all("weapons"):
+		var image: Texture2D = art.item_texture("weapon", id)
+		_check(image != null and image.get_width() >= 80, "display illustration " + id)
+		if id in session.catalog.metadata.illustrated.weapons:
+			_check(image != art.weapon_texture(id), "independent hand art " + id)
 	await _capture("deployment")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		for page: String in ["shop", "credits", "inventory", "workshop", "start"]:
+			session.action(page)
+			await _capture("desk-" + page)
+		for i: int in range(3):
+			session.action("mapNext")
+			await _capture("desk-" + session.selected("Map"))
 	session.action("relayArchive")
 	await _capture("archive")
 	session.action("back")
@@ -310,6 +323,15 @@ func _test_view() -> void:
 	root.size = Vector2i(960, 540)
 	session.action("relayArchive")
 	await _capture("archive-540")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		var original: Variant = session.save_data.get("relayStamps")
+		session.save_data.relayStamps = ["pp", "ep", "mm"]
+		session.changed.emit()
+		await _capture("archive-stamps")
+		if original == null:
+			session.save_data.erase("relayStamps")
+		else:
+			session.save_data.relayStamps = original
 	session.action("back")
 	root.size = Vector2i(1280, 720)
 	_game.call("_start_run", {"seed": 728, "tutorial": false})
@@ -325,6 +347,13 @@ func _test_view() -> void:
 	model.save.settings.uiScale = 1.2
 	battle.refresh()
 	await _capture("large-text-540")
+	for i: int in range(3):
+		var target: Rect2 = RelayView.card(battle.size, i)
+		var matched: bool = false
+		for node: Control in battle._buttons:
+			if node is RadioButton and node.action_id == "relayChoice:" + model.relay.options[i]:
+				matched = Rect2(node.position, node.size).is_equal_approx(target)
+		_check(matched, "whole relay card selectable %d" % i)
 	model.save.settings.uiScale = 1.0
 	battle.refresh()
 	await _click("relayRoll")
@@ -375,6 +404,26 @@ func _test_view() -> void:
 	root.size = Vector2i(960, 540)
 	await _capture("result-540")
 	_check(battle.model.run.result == "lose", "settlement")
+	if "--qa-relay-visual" in OS.get_cmdline_user_args():
+		root.size = Vector2i(1280, 720)
+		for site: String in FieldOperation.SITES:
+			session.save_data.selectedMap = site
+			_game.call("_start_run", {"seed": 728, "tutorial": false, "mapId": site})
+			await _capture("terrain-" + site)
+			var run_view: WorldView = _game.get("world")
+			var sim: RunSimulation = _game.get("simulation")
+			sim.run.player.heroId = {"echo_district": "ranger", "freight_nexus": "mechanic", "red_basin": "bulwark"}[site]
+			for i: int in range(19):
+				sim.run.elapsed += 0.033
+				sim.run.player.x += 6
+				run_view.synchronize()
+			await _capture("stride-" + site)
+			sim.toggle_pause()
+			await _capture("memo-" + site)
+			sim.field_operation.calibrated_at = 0.4
+			_game.get("battle").queue_redraw()
+			run_view.synchronize()
+			await _capture("reply-" + site)
 	var audio: NativeAudio = _game.get("audio")
 	audio.shutdown()
 	_game.queue_free()

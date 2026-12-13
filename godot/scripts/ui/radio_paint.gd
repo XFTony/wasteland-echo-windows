@@ -111,3 +111,83 @@ static func paper_clip(canvas: CanvasItem, point: Vector2, width: float = 26.0) 
 		path.append(point + Vector2(6, 3) + Vector2(cos(angle), sin(angle)) * 5)
 	path.append(point + Vector2(width - 9, 8))
 	canvas.draw_polyline(path, Color("968e71"), 2)
+
+
+## Pixel skyline for each station. Only redrawn when deployment changes.
+static func horizon(canvas: CanvasItem, rect: Rect2, station: String) -> void:
+	var basin: bool = station == "red_basin"
+	var freight: bool = station == "freight_nexus"
+	var sky: Color = Color("a64f32") if basin else Color("586352") if freight else Color("675747")
+	var unit: Vector2 = rect.size / Vector2(240, 56)
+	canvas.draw_set_transform(rect.position, 0, unit)
+	for i: int in range(14):
+		canvas.draw_rect(Rect2(0, i * 4, 240, 4.1), sky.lerp(Color("dda76a"), i / 16.0))
+	var sun_x: int = 42 if basin else 198
+	for y: int in range(-10, 11):
+		var dx: int = roundi(sqrt(110 - y * y))
+		canvas.draw_rect(Rect2(sun_x - dx, 20 + y, dx * 2, 1.1), PAPER_LIGHT)
+	for layer: int in range(2):
+		var shade: Color = sky.darkened(0.42) if layer == 0 else INK
+		for x: int in range(0, 240, 4):
+			var h: int = 17 - layer * 7 + roundi(5 * sin(x * 0.12 + 2 * layer))
+			if basin:
+				h += 11 if (x + layer * 19) % 72 < 24 else 0
+			elif freight:
+				h = 9 + 6 * ((floori(x / 16.0) * 7 + layer) % 3) - layer * 6
+			else:
+				h += (x * 7 + layer * 5) % 11
+			canvas.draw_rect(Rect2(x, 56 - h, 4.1, h), shade)
+			if not basin and x % 12 == 0:
+				canvas.draw_rect(Rect2(x + 1, 58 - h, 1, 1), GOLD)
+	var mast: int = 182 if basin else 37
+	canvas.draw_rect(Rect2(mast, 9, 1, 38), INK)
+	canvas.draw_rect(Rect2(mast - 1, 7, 3, 2), ORANGE)
+	if freight:
+		canvas.draw_rect(Rect2(mast - 5, 12, 33, 2), INK)
+		canvas.draw_rect(Rect2(mast + 24, 13, 1, 12), INK)
+	else:
+		for i: int in range(6):
+			canvas.draw_rect(Rect2(mast - i, 13 + i * 4, i * 2 + 1, 2), INK)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	for i: int in range(48):
+		var w: float = rect.size.x / 48.0
+		var shade: float = smoothstep(0.08, 0.32, minf(i, 47 - i) / 48.0)
+		canvas.draw_rect(Rect2(rect.position.x + i * w, rect.position.y, w + 0.1, rect.size.y),
+			Color(INK, shade * 0.78))
+
+
+static func fold(canvas: CanvasItem, rect: Rect2, remaining: float) -> void:
+	var length: float = minf(115, rect.size.x * 0.27) * remaining
+	if length < 2:
+		return
+	var corner: Vector2 = rect.position + Vector2(rect.size.x, 0)
+	var a := corner - Vector2(length, 0)
+	var b := corner + Vector2(0, length * 0.75)
+	var c := Vector2(a.x, b.y)
+	canvas.draw_colored_polygon(PackedVector2Array([a, b, c + Vector2(-4, 6)]), Color("49321a55"))
+	canvas.draw_colored_polygon(PackedVector2Array([a, b, c]), PAPER_LIGHT)
+	canvas.draw_line(a, b, PAPER_EDGE, 1)
+
+
+static func timber(canvas: CanvasItem, rect: Rect2) -> void:
+	canvas.draw_rect(rect, Color("351f14"))
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y - 3)), Color("724126"))
+	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, 2)), Color("b77842"))
+	for i: int in range(1, floori(rect.size.x / 12)):
+		var point: Vector2 = rect.position + Vector2(i * 12, 3 + i * 7 % 5)
+		canvas.draw_rect(Rect2(point, Vector2(4 + i % 7, 1)), Color("4f2b1b"))
+	for x: float in [rect.position.x + 7, rect.end.x - 7]:
+		var pin := Vector2(x, rect.position.y + 5)
+		canvas.draw_circle(pin, 3, Color("311e15"))
+		canvas.draw_circle(pin - Vector2.ONE, 2, COPPER)
+
+
+static func pocket(canvas: CanvasItem, rect: Rect2, worn: bool) -> void:
+	var thread := Color("a58b5d") if worn else Color("75694e")
+	canvas.draw_rect(rect, Color("191812"))
+	var face: Rect2 = rect.grow(-3)
+	canvas.draw_rect(face, Color("474832") if worn else Color("333626"))
+	canvas.draw_rect(Rect2(face.position, Vector2(face.size.x, 4)), Color("201f17"))
+	for x: float in [face.position.x + 3, face.end.x - 4]:
+		canvas.draw_dashed_line(Vector2(x, face.position.y + 4), Vector2(x, face.end.y - 3), thread, 1, 3)
+	canvas.draw_dashed_line(Vector2(face.position.x + 3, face.end.y - 3), face.end - Vector2(4, 3), thread, 1, 3)

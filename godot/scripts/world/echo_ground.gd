@@ -130,10 +130,17 @@ func _build_stamps(layout: Dictionary) -> void:
 		if not vehicle and rect.size.x > 100:
 			_stamp("paving_edge", Vector2(rect.position.x + 14, rect.end.y + 8), Vector2(62, 27), 0, Color(0.8, 0.77, 0.67, 0.60))
 	for track: Dictionary in layout.tracks:
+		var horizontal: bool = track.orientation == "horizontal"
+		var length: int = int(track.w if horizontal else track.h)
 		for line: int in range(int(track.lines)):
-			for x: int in range(int(track.x), int(float(track.x) + float(track.w)), 150):
-				_stamp("rail", Vector2(x + 75, float(track.y) + 24 + line * float(track.spacing)),
-					Vector2(151, 34), 0, Color(0.77, 0.74, 0.65, 0.95))
+			var offset: float = (24 if horizontal else 38) + line * float(track.spacing)
+			for step: int in range(0, length, 150):
+				var segment: float = minf(150, length - step)
+				var along: float = step + segment / 2
+				var point := Vector2(track.x, track.y)
+				point += Vector2(along, offset) if horizontal else Vector2(offset, along)
+				_stamp("rail", point, Vector2(segment + 14, 34), 0 if horizontal else PI / 2,
+					Color(0.77, 0.74, 0.65, 0.66))
 
 
 func _stamp(key: String, center: Vector2, dimensions: Vector2, angle: float, color: Color) -> void:

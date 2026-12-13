@@ -25,6 +25,11 @@ var _sample_elapsed: float = -1.0
 var _illustrated_bob: float = 0.0
 var _recoil_offset: float = 0.0
 var _attack_extension: float = 0.0
+var reduced_motion: bool = false
+var stride_weight: float = 0.0
+var landed: bool = false
+var travel := Vector2.ZERO
+var _breath: float = 0.0
 
 
 func configure(catalog: GameCatalog, assets: AssetStore) -> void:
@@ -57,19 +62,28 @@ func weapon_texture(id: String) -> Texture2D:
 
 
 func sample(player: Dictionary, elapsed: float, feedback: Dictionary, attack: Variant,
-		input: Dictionary = {}) -> void:
+		_input_state: Dictionary = {}) -> void:
 	hero_id = player.heroId
 	skin_id = player.skinId
 	weapon_id = player.weaponId
 	var point := Vector2(float(player.x), float(player.y))
+	landed = false
 	if elapsed > _sample_elapsed and _sample_elapsed >= 0:
-		var distance: float = point.distance_to(_sample_position)
-		walking = distance > 0.001
+		var dt: float = elapsed - _sample_elapsed
+		var movement: Vector2 = point - _sample_position
+		var distance: float = movement.length()
+		walking = distance > 0.001 and distance < 48.0 and dt < 0.3
+		stride_weight = move_toward(stride_weight, 1.0 if walking else 0.0, dt * 9.0)
 		if walking:
-			phase = fmod(phase + distance / float(_catalog.metadata.actorMetadata.HERO.stride), 1)
+			travel = movement.normalized()
+			var next: float = phase + distance / float(_catalog.metadata.actorMetadata.HERO.stride)
+			landed = floori(next * 2) != floori(phase * 2)
+			phase = fmod(next, 1.0)
 	elif elapsed < _sample_elapsed:
 		phase = 0
+		stride_weight = 0
 		walking = false
+	_breath = 0.0 if reduced_motion else sin(elapsed * 2.7) * (1.0 - stride_weight)
 	_sample_position = point
 	_sample_elapsed = elapsed
 	facing = float(player.get("compactFacing", facing))
@@ -77,8 +91,7 @@ func sample(player: Dictionary, elapsed: float, feedback: Dictionary, attack: Va
 	update_aim(atan2(float(player.lastAimY), float(player.lastAimX)))
 	var response: Dictionary = WeaponFeedback.sample(_catalog, feedback, elapsed, weapon_id, facing, aim_angle)
 	_recoil_offset = response.offset
-	var moving: bool = pow(float(input.get("moveX", 0)), 2) + pow(float(input.get("moveY", 0)), 2) > 0.12 * 0.12
-	_illustrated_bob = sin(elapsed * (13 if moving else 2.2)) * (2.1 if moving else 0.7)
+	_illustrated_bob = 0.0 if reduced_motion else _breath * 0.7 - absf(sin(phase * TAU)) * stride_weight * 1.7
 	var denominator: float = maxf(0.01, float(_catalog.metadata.poses[weapon_id].hold.recoil) * pixel_scale)
 	recoil = float(response.offset) / denominator
 	visual_angle = WeaponActions.attack_motion(attack, elapsed) if attack is Dictionary and attack.weaponId == weapon_id else float(response.angle)
@@ -89,6 +102,12 @@ func sample(player: Dictionary, elapsed: float, feedback: Dictionary, attack: Va
 func _draw() -> void:
 	if _catalog == null or _assets == null:
 		return
+	# Ground contact follows the feet, independent of aim and upper-body recoil.
+	if combat_view:
+		draw_set_transform(Vector2(3, 0), 0, Vector2(1.0, 0.35))
+		draw_circle(Vector2.ZERO, 22, Color("23170f42"))
+		draw_circle(Vector2(-3, 0), 14, Color("180e0a69"))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 	if hero_id != "ranger" or skin_id != "wanderer":
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		_draw_illustrated()
@@ -97,6 +116,8 @@ func _draw() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var body_texture: Texture2D = _assets.texture(body_spec.assetId)
 	var frame: int = int(body_spec.body.walkFrames[floori(fmod(phase, 1.0) * 8)]) if walking else 0
+	if combat_view:
+		_draw_scarf()
 	if depth_back:
 		_draw_held()
 	_draw_body(body_texture, frame, int(body_spec.body.height))
@@ -104,6 +125,21 @@ func _draw() -> void:
 		_draw_held()
 		_draw_body(body_texture, frame, int(body_spec.body.headOcclusionRows))
 	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_scarf() -> void:
+	var root := Vector2(-10 * facing, -21) * pixel_scale
+	var wind: float = 0.0 if reduced_motion else stride_weight
+	var tail := Vector2(-facing, 0.6).lerp(-travel, wind * 0.54)
+	var last: Vector2 = root
+	for i: int in range(1, 8):
+		var lag: float = sin(phase * TAU - i * 0.64) * wind + _breath * 0.16
+		var tip := (root + Vector2(tail.x * i * 2.5, tail.y * i * 2 + lag * i * 0.55 + i * i * 0.14) * pixel_scale).round()
+		var thick: float = (5.0 - i * 0.42) * pixel_scale
+		draw_line(last, tip, Color("451e13"), thick + 2)
+		draw_line(last, tip, Color("b4431c") if i < 6 else Color("823118"), thick)
+		draw_line(last - Vector2(0, 1), tip - Vector2(0, 1), Color("e38138"), 1)
+		last = tip
 
 
 func _pose() -> Dictionary:
@@ -118,7 +154,8 @@ func _pose() -> Dictionary:
 func _draw_body(texture: Texture2D, frame: int, rows: int) -> void:
 	if texture == null:
 		return
-	draw_set_transform(Vector2.ZERO, 0, Vector2(pixel_scale * facing, pixel_scale))
+	var rise: float = _breath * 0.022 if combat_view else 0.0
+	draw_set_transform(Vector2.ZERO, 0, Vector2(pixel_scale * facing, pixel_scale * (1.0 + rise)))
 	draw_texture_rect_region(texture, Rect2(-32, -56, 64, rows), Rect2(frame * 64, 0, 64, rows))
 
 
@@ -157,7 +194,11 @@ func _draw_illustrated() -> void:
 	var width: float = height * texture.get_width() / float(texture.get_height())
 	var bob: float = _illustrated_bob if combat_view else 0.0
 	draw_set_transform(Vector2.ZERO, 0, Vector2(-1 if combat_view and cos(aim_angle) < -0.2 else 1, 1))
-	draw_texture_rect(texture, Rect2(-width / 2, -height * 0.86 + bob, width, height), false)
+	var bounds := Rect2(-width / 2, -height * 0.86 + bob, width, height)
+	if combat_view and stride_weight > 0.0 and not reduced_motion:
+		_draw_stride(texture, bounds)
+	else:
+		draw_texture_rect(texture, bounds, false)
 	draw_set_transform(Vector2.ZERO)
 	if not combat_view:
 		return
@@ -174,3 +215,28 @@ func _draw_illustrated() -> void:
 		var grip: float = 0.29 if weapon_id in ["scrap_pistol", "rust_revolver"] else 0.39
 		draw_texture_rect(gun, Rect2(-gun_width * grip, -gun_height * 0.43, gun_width, gun_height), false)
 	draw_set_transform(Vector2.ZERO)
+
+
+## A continuous skinned strip per leg, anchored to the pelvis. Separate knee
+## and boot offsets keep the coat attached while the free foot clears ground.
+func _draw_stride(texture: Texture2D, bounds: Rect2) -> void:
+	var hip: float = 0.58
+	draw_texture_rect_region(texture, Rect2(bounds.position, bounds.size * Vector2(1, hip)),
+		Rect2(Vector2.ZERO, texture.get_size() * Vector2(1, hip)))
+	var mirror: float = -1.0 if cos(aim_angle) < -0.2 else 1.0
+	for side: int in range(2):
+		var cycle: float = phase * TAU + side * PI
+		var lift: float = maxf(0.0, sin(cycle)) * stride_weight
+		var reach: float = -cos(cycle) * stride_weight
+		var hip_x: float = 0.5 if side == 1 else 0.0
+		var layers: Array[Vector2] = [Vector2.ZERO,
+			Vector2(2.0 * reach * travel.x * mirror, -lift * 1.6),
+			Vector2(5.0 * reach * travel.x * mirror, 3.0 * reach * travel.y - 4.0 * lift - _illustrated_bob)]
+		for joint: int in range(2):
+			var y0: float = hip + joint * 0.21
+			var uv := PackedVector2Array([Vector2(hip_x, y0), Vector2(hip_x + 0.5, y0),
+				Vector2(hip_x + 0.5, y0 + 0.21), Vector2(hip_x, y0 + 0.21)])
+			var points := PackedVector2Array()
+			for i: int in range(4):
+				points.append(bounds.position + uv[i] * bounds.size + layers[joint + (1 if i >= 2 else 0)])
+			draw_polygon(points, PackedColorArray([Color.WHITE]), uv, texture)

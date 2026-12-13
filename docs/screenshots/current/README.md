@@ -1,14 +1,30 @@
-# 主页展示截图
+# Godot 窗口截图
 
-这些文件是实际Godot窗口截图的原样副本，没有重画、裁切、合成或添加虚构UI。少量精选图纳入Git，完整截图保留在本地output。
+原图直接复制。before-home 和 before-draft 来自 0767b59，before-shop 来自 2ab2b5e。其余为新版界面。测试通过固定场景触发战斗、商店和掉落，不能据此推断掉落概率或真人表现。
 
-| 文件 | 原始验收文件 | 含义 |
-|---|---|---|
-| relay-draft.png | output/weapon-relay/screenshots/draft-720.png | 原生接力选取测试，1280×720 |
-| field-supply.png | output/echo-audit/screenshots/signal-support-540.png | 960×540 支援箱与收益预览 |
-| radio-camp.png | output/godot-migration/native-ui/main-720.png | Godot原生主菜单，1280×720 |
-| echo-district.png | output/echo-ground-ui/after/echo-spawn.png | 已认可回声旧城地面、交易站与人物，1280×720 |
-| combat.png | output/fieldcraft-v2/review/attack-arc_repeater.png | 雷索发射器隔离攻击验收，1280×720 |
-| upgrade-cards.png | output/card-layout-cleanup/review/hover-720-0.png | 四卡布局与第一张真实鼠标悬停验收，1280×720 |
+| 文件 | 本地原图 |
+|---|---|
+| radio-camp.png | output/front-end-ui/screenshots/front-home-720.png |
+| echo-district.png | output/weapon-relay/screenshots/deployment.png |
+| combat.png | output/weapon-relay/screenshots/combat-720.png |
+| relay-draft.png | output/weapon-relay/screenshots/draft-720.png |
+| upgrade-cards.png | output/echo-ground-ui/cards-720-hover-1.png |
+| field-supply.png | output/echo-audit/screenshots/signal-support-540.png |
+| market.png | output/builds-market/screenshots/stock-960x540.png |
+| before-home.png | output/radio-ui/before/front-home-720.png |
+| before-draft.png | output/radio-ui/before/draft-720.png |
+| before-shop.png | output/camp-kit/before/desk-shop.png |
+| shelves.png | output/weapon-relay/screenshots/desk-shop.png |
+| fitting.png | output/front-end-ui/screenshots/front-armor-540.png |
+| pockets.png | output/front-end-ui/screenshots/front-bag-540.png |
+| stamps.png | output/weapon-relay/screenshots/archive-stamps.png |
+| readout.png | output/builds-market/screenshots/readout-540.png |
+| receipt.png | output/front-end-ui/screenshots/front-paid-540.png |
+| old-freight.png | output/material/before/terrain-freight_nexus.png |
+| freight.png | output/weapon-relay/screenshots/terrain-freight_nexus.png |
+| basin.png | output/weapon-relay/screenshots/terrain-red_basin.png |
+| old-basin.png | output/material/before/terrain-red_basin.png |
 
-补给画面使用固定场景和模拟掉落。卡牌与攻击画面由测试入口设置条件以便比较，不能作为正常掉落概率、真人成绩或性能基准。原始文件与当前副本SHA一致性记录在本次整合验收中。
+old-freight 和 old-basin 来自 a9c1630 加同一截图入口。两组战区对照均使用种子 728。
+
+stride-freight_nexus、terrain-red_basin 和 reply-echo_district 来自 output/weapon-relay/screenshots 同名文件。测试注入位置、角色与校准状态，暂停时间不代表正常完成时间。
