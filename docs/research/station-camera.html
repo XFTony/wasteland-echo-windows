@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>荒原回响 · 货运井视角试验台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#181913;color:#eedbbb;font:16px/1.6 "Microsoft YaHei",sans-serif}main{max-width:1040px;margin:auto;padding:22px}header,.row,footer{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{font-size:26px;margin:0}small,output{color:#ffba68}button{background:#33372c;color:#ecdaba;border:1px solid #72664c;padding:9px 14px;font:inherit;cursor:pointer}button.on{background:#e8cd95;color:#261e16}canvas{display:block;width:100%;margin:15px 0;background:#100f0c;border:1px solid #635338}label{flex:1;min-width:155px}input{width:100%;accent-color:#e1a052}footer{border-top:1px dashed #756449;margin-top:14px;padding-top:10px;font-size:14px;color:#d4c6a7}p{margin:4px 0}b{color:#9dd5c2}</style>
+<main><header><div><small>荒原回响　/　场景研究　02</small><h1>货运井 · 视角试验台</h1></div><div><button data-angle="90">垂直俯视</button> <button data-angle="55" class="on">斜俯视</button> <button data-angle="38">低角度</button></div></header>
+<canvas width="1000" height="548" id="scene" aria-label="同一房间的正交投影、遮挡和特效高度对照"></canvas>
+<div class="row"><label>镜头俯角　<output></output><input type="range" min="35" max="90" value="55"></label><label>墙高　<output></output><input type="range" min="0" max="150" value="86"></label><label>特效高度　<output></output><input type="range" min="0" max="200" value="130"></label><label>动作进度　<output></output><input type="range" min="0" max="100" value="53"></label></div>
+<footer><p><b>青色</b> 为地面范围，橙色为泄压带，虚线为高度参照。拖动进度观察飞行与落地。</p><p>正交几何示意，未接入游戏</p></footer></main>
+<script>
+const ctx=document.querySelector('canvas').getContext('2d'), sliders=[...document.querySelectorAll('input')],out=[...document.querySelectorAll('output')],btn=[...document.querySelectorAll('button')];
+btn.forEach(b=>b.onclick=()=>{sliders[0].value=b.dataset.angle;draw()});sliders.forEach(i=>i.oninput=draw);
+function draw(){
+let [angle,H,Z,t]=sliders.map(i=>+i.value);[angle+'°',H,Z,t+'%'].forEach((v,i)=>out[i].value=v);btn.forEach(b=>b.classList.toggle('on',+b.dataset.angle===angle));t/=100;
+const a=angle*Math.PI/180,s=Math.sin(a),c=Math.cos(a),k=.76,P=(x,y,z=0)=>[500+x*k,290+(y*s-z*c)*k];
+function poly(vertices,col,edge){ctx.beginPath();vertices.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](...P(...v)));ctx.closePath();ctx.fillStyle=col;ctx.fill();if(edge){ctx.strokeStyle=edge;ctx.lineWidth=1;ctx.stroke()}}
+const floor=(x,y,w,h,z,col)=>poly([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]],col);
+function line(x,y,z,X,Y,D,col,w=2){ctx.beginPath();ctx.moveTo(...P(x,y,z));ctx.lineTo(...P(X,Y,D));ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke()}
+function disc(x,y,z,r,col,edge){ctx.beginPath();ctx.ellipse(...P(x,y,z),r*k,r*k*s,0,0,7);ctx.fillStyle=col;ctx.fill();if(edge){ctx.strokeStyle=edge;ctx.lineWidth=2;ctx.stroke()}}
+function box(x,y,w,h,z,top,face){floor(x+8,y+7,w+z*c*.35,h+z*c*.24,0,'#100d0977');poly([[x,y+h,0],[x+w,y+h,0],[x+w,y+h,z],[x,y+h,z]],face,'#201711');floor(x,y,w,h,z,top);line(x,y+h,z,x+w,y+h,z,'#bd975a',2);for(let i=10;i<w;i+=40)line(x+i,y+h,0,x+i,y+h,z,'#2b211899',3)}
+ctx.fillStyle='#12120f';ctx.fillRect(0,0,1000,548);
+floor(-640,-90,1280,180,0,'#524539');floor(-428,-300,856,600,0,'#4f473a');
+for(let i=0;i<12;i++)for(let j=0;j<10;j++)floor(-427+i*71.3,-299+j*60,70,59,0,['#6c6151','#716452','#695e50','#746753'][(i*j+3*i+j)%4]);
+for(let i=0;i<1700;i++)floor(Math.sin(i*3.89)*Math.cos(i)*422,Math.cos(i*4.53)*295,2+i%6,2,0,'#2e231f44');
+for(let y of [-100,100]){for(let x=-420;x<420;x+=24)floor(x,y-15,8,30,0,'#4b3123');for(let b of [-9,9])floor(-428,y+b,856,4,0,'#ac8456')}
+floor(54,-300,64,600,0,'#de592452');for(let y=-292;y<254;y+=42)line(59,y,0,110,y+38,0,'#f6ad68',3);
+box(-428,-320,856,20,H,'#675443','#392f26');
+for(let x of [-310,-140,140,310]){line(x,-299,H*.6,x+45,-299,H*.6,'#ffc364',5);disc(x+22,-256,0,55,'#ffb2451f')}
+for(let x of [-450,428])for(let y of [-300,90])box(x,y,22,210,H,'#6c543c','#32271d');
+for(let x of [-602,-533,-460,460,533,602])for(let y of [-1,1])line(x-14,13*y,0,x,0,0,'#e5b664',4);
+for(let [x,y] of [[-145,-146],[145,146]]){box(x-52,y-35,104,70,H*.86,'#aa7746','#684322');for(let i of [-1,1])line(x-45*i,y+35,0,x+45*i,y+35,H*.86,'#ce9458',4)}
+disc(245,-32,0,81,'#8aceb52e','#a3dfbd');
+let px=-245,py=55;disc(px,py,0,29,'#14120bd9');box(px-14,py-15,28,17,49,'#a84824','#753219');box(px-19,py-26,38,33,72,'#f3b65d','#bd7334');
+let X=px+490*t,Y=py-87*t,h=Z*4*t*(1-t);disc(X,Y,0,14,'#21170ca6');ctx.setLineDash([4,5]);line(X,Y,0,X,Y,h,'#fff2bb',1.5);ctx.setLineDash([]);
+for(let i=1;i<=18;i++){let u=t*i/18,v=t*(i-1)/18;line(px+490*v,py-87*v,Z*4*v*(1-v),px+490*u,py-87*u,Z*4*u*(1-u),'rgba(255,188,78,'+(i/18)+')',i/4)}
+ctx.beginPath();ctx.arc(...P(X,Y,h),8,0,7);ctx.fillStyle='#fff0a6';ctx.fill();box(-428,300,856,17,H*.4,'#5c4631','#36271f');
+ctx.fillStyle='#ecdbb5';ctx.font='15px monospace';ctx.fillText('纵向比例 '+s.toFixed(2)+'    高度投影 '+c.toFixed(2)+'    当前离地 '+Math.round(h),22,30)
+}draw()
+</script></html>
