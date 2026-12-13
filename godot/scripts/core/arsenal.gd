@@ -97,13 +97,28 @@ func switch_warnings(model: RunSimulation, id: String) -> Array[Dictionary]:
 	return warnings
 
 
+func relay_preview(model: RunSimulation, target: String, sold: String = "") -> Dictionary:
+	if not model.relay.enabled:
+		return {}
+	var current: String = model.run.player.weaponId
+	var spare: String = model.relay.spare
+	if current != target and sold != current:
+		spare = current
+	elif (not sold.is_empty() and current == target and spare == sold
+			or current == sold and model.run.arsenal.has(target)):
+		spare = model.relay.available_spare(model, target, sold)
+	var combo: String = RelayRules.pair(target, spare) if not spare.is_empty() else ""
+	return {"before": model.relay.key(model), "after": combo, "spare": spare}
+
+
 func request_change(model: RunSimulation, id: String, buying: bool) -> bool:
 	if not accessible(model):
 		return false
 	var current: Dictionary = state(model, id)
 	if (buying and current.status != "available") or (not buying and current.status not in ["owned", "equipped"]):
 		return buy(model, id) if buying else false
-	if not current.switchWarnings.is_empty():
+	var pairing: Dictionary = relay_preview(model, id)
+	if not current.switchWarnings.is_empty() or (not pairing.is_empty() and pairing.before != pairing.after):
 		model.run.fieldMarket["pendingWeaponChange"] = {"id": id, "buying": buying, "page": 0}
 		return false
 	return buy(model, id) if buying else equip(model, id)
@@ -203,6 +218,12 @@ func equip(model: RunSimulation, id: String) -> bool:
 
 
 func activate(model: RunSimulation, id: String) -> void:
+	if model.record_upgrade_choices:
+		var old: Dictionary = model.catalog.parameters("weapons", model.run.player.weaponId)
+		var next: Dictionary = model.catalog.parameters("weapons", id)
+		for upgrade: String in model.run.upgrades:
+			if UpgradeRules.weapon_limitation(upgrade, old).is_empty() and not UpgradeRules.weapon_limitation(upgrade, next).is_empty():
+				model.tally_upgrade(upgrade, "limitedAfterSwitch")
 	model.run.attack = null
 	model.relay.on_equip(model, id)
 	apply_mastery(model, id)

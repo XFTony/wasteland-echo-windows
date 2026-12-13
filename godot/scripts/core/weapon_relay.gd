@@ -40,6 +40,9 @@ var _last_swap: float = -10
 var _issued_at: float = INF
 var _shown_full_hint: bool = false
 var _full_hint_until: float = 0.0
+var _auto_queue: bool = false
+var _hold_automatic: bool = false
+var _cancel_hint_until: float = 0.0
 
 
 func configure(model: RunSimulation, contract: String) -> void:
@@ -80,8 +83,11 @@ func tick(model: RunSimulation, delta: float) -> void:
 		if not _shown_full_hint and float(run.elapsed) >= _issued_at + 3 and charge >= 100:
 			_shown_full_hint = true
 			_full_hint_until = float(run.elapsed) + 4
-		if automatic and charge >= 100 and not queued and run.placement == null:
-			queued = not model.nearest_enemy(player.x, player.y, 245).is_empty()
+		if charge < 100:
+			_hold_automatic = false
+		if automatic and not _hold_automatic and charge >= 100 and not queued and run.placement == null:
+			_auto_queue = not model.nearest_enemy(player.x, player.y, 245).is_empty()
+			queued = _auto_queue
 		if queued and run.attack == null and _cooldown <= 0 and run.placement == null:
 			_swap(model)
 	effects.tick(model)
@@ -146,7 +152,8 @@ func choose(model: RunSimulation, id: String) -> bool:
 		model.field_market.remove_offer(model, "weapon", id)
 		spare = id
 		charge = 100
-		_issued_at = model.run.elapsed
+		if is_inf(_issued_at):
+			_issued_at = model.run.elapsed
 	else:
 		chips.append(id)
 		match id:
@@ -169,6 +176,23 @@ func energy_hint(elapsed: float) -> String:
 	return "full" if elapsed < _full_hint_until else ""
 
 
+func queue_status(elapsed: float) -> String:
+	if queued:
+		return "等待收招"
+	if elapsed < _cancel_hint_until:
+		return "已取消换装"
+	if automatic and _hold_automatic:
+		return "本次手动触发"
+	return ""
+
+
+func toggle_automatic(model: RunSimulation) -> void:
+	automatic = not automatic
+	_hold_automatic = false
+	if not automatic and _auto_queue:
+		_cancel_swap(float(model.run.elapsed))
+
+
 func dash(model: RunSimulation) -> bool:
 	if model.screen != GameSession.Screen.RUNNING or spare.is_empty() or model.run.placement != null:
 		return false
@@ -181,7 +205,8 @@ func dash(model: RunSimulation) -> bool:
 	dash_direction = direction.normalized() if not direction.is_zero_approx() else Vector2.RIGHT
 	dash_until = float(run.elapsed) + DASH_DURATION
 	dash_ready = float(run.elapsed) + DASH_COOLDOWN
-	queued = false
+	if queued:
+		_cancel_swap(float(run.elapsed))
 	charge -= DASH_COST
 	model.push_event("relayDash")
 	return true
@@ -190,15 +215,28 @@ func dash(model: RunSimulation) -> bool:
 func request_swap(model: RunSimulation) -> void:
 	if model.screen != GameSession.Screen.RUNNING or spare.is_empty() or model.run.placement != null:
 		return
+	if queued:
+		_cancel_swap(float(model.run.elapsed))
+		_hold_automatic = true
+		return
 	if _cooldown > 0.25:
 		return
 	queued = true
+	_cancel_hint_until = 0
 	if model.run.attack == null and _cooldown <= 0:
 		_swap(model)
 
 
+func _cancel_swap(elapsed: float) -> void:
+	queued = false
+	_auto_queue = false
+	_cancel_hint_until = elapsed + 1.6
+
+
 func _swap(model: RunSimulation) -> void:
 	queued = false
+	_auto_queue = false
+	_hold_automatic = false
 	if not model.run.arsenal.has(spare):
 		spare = ""
 		return
@@ -214,7 +252,7 @@ func _swap(model: RunSimulation) -> void:
 	last_skill = combo
 	counts[combo] = int(counts.get(combo, 0)) + 1
 	if int(counts[combo]) == RelayRules.EVOLVE_AT:
-		model.push_event("relayEvolved", {"combo": combo})
+		model.push_event("relayEvolved", {"combo": combo, "variant": RelayRules.evolution_label(combo, chips)})
 	if int(counts[combo]) == RelayRules.STAMP_AT and combo not in RelayRules.stamps(model.save):
 		stamps.append(combo)
 	if "guard" in chips:
@@ -248,17 +286,27 @@ func on_equip(model: RunSimulation, id: String) -> void:
 	run.mechanics.lastShotAt = float(data.get("last", -999))
 	run.mechanics.heat = maxf(0, float(data.get("heat", 0)) - (float(run.elapsed) - float(data.get("stored", run.elapsed))) * 3.5)
 	queued = false
+	_auto_queue = false
+	_hold_automatic = false
+	_cancel_hint_until = 0
+	if not spare.is_empty() and is_inf(_issued_at):
+		_issued_at = run.elapsed
 
 
 func on_sale(model: RunSimulation, id: String) -> void:
 	_mechanics.erase(id)
 	if spare == id:
-		spare = ""
 		queued = false
-		for other: String in model.run.arsenal:
-			if other != model.run.player.weaponId:
-				spare = other
-				break
+		_auto_queue = false
+		_hold_automatic = false
+		spare = available_spare(model, model.run.player.weaponId, id)
+
+
+func available_spare(model: RunSimulation, active: String, excluded: String) -> String:
+	for other: String in model.run.arsenal:
+		if other != active and other != excluded:
+			return other
+	return ""
 
 
 func add_guard() -> void:
