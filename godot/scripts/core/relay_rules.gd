@@ -32,6 +32,10 @@ const CHIPS: Dictionary = {
 	"reserve": ["后备电池", "续航", "每次满能换武器后保留 25% 能量", "选取时立即充满一次", "executionCapacitor"],
 }
 const EVOLVE_AT: int = 6
+const PAIR_USE: Dictionary = {
+	"pp": "远距清群", "ee": "持续清场", "mm": "近身解围",
+	"ep": "连锁清群", "mp": "弹幕反击", "em": "控场回血",
+}
 const EVOLUTIONS: Dictionary = {
 	"pp": "每轮可锁定 6 名敌人",
 	"ee": "放电增至 6 次",

@@ -103,7 +103,7 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 			tag += "  /  已收录"
 		label = weapon.name
 		tint = Color(data[4])
-		subtitle = "接力技   " + str(data[0])
+		subtitle = "%s · %s" % [RelayRules.PAIR_USE[combo], data[0]]
 		style = str(weapon.description).split("；")[0]
 	else:
 		data = RelayRules.CHIPS[id]
@@ -176,6 +176,8 @@ static func hud(view: BattleView) -> void:
 	view.draw_rect(Rect2(corner + Vector2(12, 59), Vector2(2.65 * relay.charge, 5)), tint)
 	var threshold: float = 12 + WeaponRelay.DASH_COST * 2.65
 	view.draw_rect(Rect2(corner + Vector2(threshold, 57), Vector2(2, 9)), RadioPaint.WHITE)
+	fonts.text(view, "30", corner + Vector2(threshold, 70), 9, RadioPaint.PAPER, "center", 800)
+	fonts.text(view, "100", corner + Vector2(278, 70), 9, tint, "right", 800)
 	var wait: float = relay.dash_ready - float(view.model.run.elapsed)
 	var can_dash: bool = wait <= 0 and relay.charge >= WeaponRelay.DASH_COST
 	var dash_rect := Rect2(corner + Vector2(298, 0), Vector2(116, 41))
@@ -187,6 +189,13 @@ static func hud(view: BattleView) -> void:
 	for i: int in range(relay.chips.size()):
 		UpgradeGlyph.paint_in_region(view, view.model.catalog, RelayRules.CHIPS[relay.chips[i]][4],
 			Rect2(corner + Vector2(300 + i * 38, 44), Vector2(33, 33)))
+	var hint: String = relay.energy_hint(view.model.run.elapsed)
+	if not hint.is_empty():
+		var words: String = "%s 闪避耗 30 · 与接力共用能量" % dash_shortcut(view)
+		if hint == "full":
+			words = "满 100 靠近敌人自动接力" if relay.automatic else "满 100 按 %s 换装触发接力" % shortcut(view)
+		RadioPaint.surface(view, Rect2(corner + Vector2(0, -28), Vector2(290, 24)), false, false, false, Color("182622"))
+		fonts.fit_ellipsized(view, words, corner + Vector2(10, -16), 11, 270, RadioPaint.PAPER, 800)
 
 
 static func archive(view: MenuView) -> void:

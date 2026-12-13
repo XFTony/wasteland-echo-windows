@@ -33,6 +33,7 @@ var calibrated_at: float = 0
 var claimed: Cache = Cache.NONE
 var receipt: String = ""
 var _nearby: Array = []
+var _route: FlowNavigation
 
 
 func configure(model: RunSimulation, enabled: bool) -> void:
@@ -44,6 +45,7 @@ func configure(model: RunSimulation, enabled: bool) -> void:
 	caches.clear()
 	claimed = Cache.NONE
 	receipt = ""
+	_route = null
 	if not enabled or not model.run.endless or not SITES.has(model.run.mapId):
 		return
 	var site: Dictionary = SITES[model.run.mapId]
@@ -53,6 +55,9 @@ func configure(model: RunSimulation, enabled: bool) -> void:
 	if anchor == Vector2.INF:
 		return
 	position = anchor
+	_route = FlowNavigation.new({"worldSize": model.world_size, "obstacles": model.obstacles},
+		64, float(model.run.player.radius) + 3)
+	_route.rebuild(anchor.x, anchor.y)
 	title = str(site.name)
 	hold_required = float(site.hold)
 	reward = int(site.reward)
@@ -171,6 +176,16 @@ func can_extract(model: RunSimulation) -> bool:
 	return phase == Phase.READY and float(model.run.elapsed) >= EXTRACTION_AT and contains_player(model)
 
 
+func extraction_brief(model: RunSimulation) -> Dictionary:
+	if phase != Phase.READY or float(model.run.elapsed) < EXTRACTION_AT:
+		return {}
+	var run: Dictionary = model.run
+	var mode: Dictionary = model.catalog.parameters("modes", run.modeId)
+	var payout: Dictionary = EconomyRules.payout(run, {}, mode, "win")
+	return {"copper": payout.copper, "bossActive": int(run.activeBosses) > 0,
+		"bossSeconds": maxi(0, ceili(float(run.nextEndlessBossAt) - float(run.elapsed)))}
+
+
 func begin_extraction(model: RunSimulation) -> bool:
 	if not can_extract(model):
 		return false
@@ -182,6 +197,20 @@ func begin_extraction(model: RunSimulation) -> bool:
 func contains_player(model: RunSimulation) -> bool:
 	var player: Dictionary = model.run.player
 	return position.distance_squared_to(Vector2(player.x, player.y)) <= radius * radius
+
+
+func route_waypoint(model: RunSimulation) -> Vector2:
+	var player: Dictionary = model.run.player
+	var from := Vector2(player.x, player.y)
+	var offset: Vector2 = position - from
+	if (_route == null or contains_player(model) or is_inf(GeometryRules.first_obstacle_time(
+			model.obstacles, from.x, from.y, offset.x, offset.y, player.radius, GeometryRules.InteractiveMode.ALL))):
+		return position
+	var index: int = _route.sample_index(from.x, from.y)
+	if index < 0 or _route.distances[index] <= 0:
+		return position
+	index += _route.direction_x[index] + _route.direction_y[index] * _route.columns
+	return Vector2(index % _route.columns + 0.5, floori(float(index) / _route.columns) + 0.5) * _route.cell_size
 
 
 func progress() -> float:

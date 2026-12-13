@@ -6,6 +6,8 @@ signal state_changed
 
 enum Interaction { NONE, DEPLOY, EXTRACT, SALVAGE, SUPPORT, TRADE, RECOVER }
 
+const BEACON_DRAFT_GAP: float = 3.0
+
 var catalog: GameCatalog
 var save: Dictionary
 var run: Dictionary = {}
@@ -60,6 +62,7 @@ var _target_candidates: Array = []
 var _grid_count: int = -1
 var _grid_first: int = -1
 var _grid_last: int = -1
+var _draft_resume_at: float = 0.0
 
 
 func _init(content: GameCatalog, save_data: Dictionary) -> void:
@@ -90,6 +93,7 @@ func _init(content: GameCatalog, save_data: Dictionary) -> void:
 
 func start_run(options: Dictionary = {}) -> void:
 	build_paths_enabled = bool(options.get("buildPaths", true))
+	_draft_resume_at = 0.0
 	release_entities()
 	catalog.clear_runtime_cache()
 	var seed_value: int = int(options.get("seed", floori(Time.get_unix_time_from_system() * 1000)))
@@ -181,7 +185,7 @@ func tick(delta: float) -> void:
 	if screen != GameSession.Screen.RUNNING or run.is_empty():
 		return
 	# Resolve overflow XP before advancing the clock or letting enemies act.
-	if float(run.player.xp) >= float(run.player.xpNext):
+	if can_show_draft() and float(run.player.xp) >= float(run.player.xpNext):
 		check_level_up()
 		return
 	var step: float = clampf(delta, 0, 0.05)
@@ -253,6 +257,11 @@ func set_input(values: Dictionary) -> void:
 
 
 func set_screen(value: GameSession.Screen) -> void:
+	if (value == GameSession.Screen.RUNNING and screen in [GameSession.Screen.RELAY, GameSession.Screen.UPGRADE]
+			and relay.mode in ["standard", "blood"] and field_operation.phase != FieldOperation.Phase.DISABLED):
+		var elapsed: float = run.elapsed
+		if elapsed >= FieldOperation.SIGNAL_AT - BEACON_DRAFT_GAP and elapsed <= WeaponRelay.TIMINGS[2] + BEACON_DRAFT_GAP:
+			_draft_resume_at = elapsed + BEACON_DRAFT_GAP
 	screen = value
 	state_changed.emit()
 
@@ -458,8 +467,13 @@ func spawn_pickup(kind: String, x: float, y: float, amount: float) -> Dictionary
 	return combat.spawn_pickup(self, kind, x, y, amount)
 
 
+func can_show_draft() -> bool:
+	return (screen == GameSession.Screen.RUNNING and float(run.elapsed) + 0.000001 >= _draft_resume_at
+		and field_operation.phase != FieldOperation.Phase.EXTRACTING)
+
+
 func check_level_up() -> void:
-	if screen != GameSession.Screen.RUNNING or float(run.player.xp) < float(run.player.xpNext):
+	if not can_show_draft() or float(run.player.xp) < float(run.player.xpNext):
 		return
 	run.player.xp -= run.player.xpNext
 	run.player.level += 1

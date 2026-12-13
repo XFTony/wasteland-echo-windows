@@ -350,7 +350,8 @@ func _draw_hud(view_width: float) -> void:
 	var objective: String = "连续生存 · 首领击败 %d" % run.bossesDefeated if run.endless else "前往撤离区" if run.extraction.active else "最终攻势" if run.get("finalWaveAnnounced", false) else str(model.catalog.parameters("modes", run.modeId).objective)
 	fonts.text(self, objective, Vector2(view_width / 2, 55), 11, RadioPaint.MUTED, "center", 900)
 	var wave_notice: Dictionary = run.get("waveNotice", {})
-	if not wave_notice.is_empty() and float(run.elapsed) - float(wave_notice.at) < 3 and int(run.activeBosses) == 0:
+	if (_wave_notice_visible() and int(run.activeBosses) == 0
+			and not _combine_signal_notice()):
 		var notice: String = "第%d轮完成" % int(wave_notice.completed)
 		if not wave_notice.names.is_empty():
 			notice += " · 解锁%d项战地改件" % wave_notice.names.size()
@@ -448,11 +449,15 @@ func _draw_field_operation() -> void:
 	var title: String = "战地信标"
 	var detail: String = "距上线 %s" % _time(ceilf(FieldOperation.SIGNAL_AT - elapsed))
 	var hint: String = ""
+	var choice: String = ""
 	var show_progress: bool = false
-	var offset: Vector2 = operation.position - Vector2(model.run.player.x, model.run.player.y)
+	var offset: Vector2
 	if operation.marker_visible():
+		var player := Vector2(model.run.player.x, model.run.player.y)
+		var waypoint: Vector2 = operation.route_waypoint(model)
+		offset = waypoint - player
 		title = operation.title
-		var where: String = _bearing(offset, operation.contains_player(model))
+		var where: String = _bearing(offset, operation.contains_player(model)) if waypoint == operation.position else _compass_heading(offset) + "绕行"
 		match operation.phase:
 			FieldOperation.Phase.CALIBRATING:
 				detail = "圈内击杀 +%d 秒 · %.0f%%" % [FieldOperation.CLEAR_BONUS, operation.progress() * 100] if operation.contested else "%s · 校准 %.0f%%" % [where, operation.progress() * 100]
@@ -464,6 +469,10 @@ func _draw_field_operation() -> void:
 				accent = RadioPaint.SIGNAL_READY
 				detail = operation.receipt if not operation.receipt.is_empty() else "校准完成 · +%d 拾荒币" % operation.reward
 				hint = where + (" · %s 后可撤离" % _time(ceilf(FieldOperation.EXTRACTION_AT - elapsed)) if elapsed < FieldOperation.EXTRACTION_AT else " · 可撤离")
+				var brief: Dictionary = operation.extraction_brief(model)
+				if not brief.is_empty():
+					detail = "撤离结算 · 基础 %d 铜币" % brief.copper
+					choice = "留下 · 首领已到" if brief.bossActive else "留下 · 首领约 %d 秒后抵达" % brief.bossSeconds
 			FieldOperation.Phase.EXTRACTING:
 				accent = RadioPaint.SIGNAL_READY
 				detail = "区域被占 · 撤离暂停" if operation.contested else "正在撤离 · %.1f 秒" % maxf(0, FieldOperation.EXTRACTION_HOLD - operation.hold)
@@ -471,7 +480,12 @@ func _draw_field_operation() -> void:
 				show_progress = true
 	if operation.contested:
 		accent = RadioPaint.SIGNAL_CONTESTED
-	var rect := Rect2(14, 116, 270, 46 if hint.is_empty() else 76)
+	if _combine_signal_notice():
+		var wave: Dictionary = model.run.waveNotice
+		choice = "第 %d 轮完成" % wave.completed
+		if not wave.names.is_empty():
+			choice += " · 新改件 %d 项" % wave.names.size()
+	var rect := Rect2(14, 116, 270, (46 if hint.is_empty() else 76) + (18 if not choice.is_empty() else 0))
 	RadioPaint.surface(self, rect, false, false, false, Color("1b2720"))
 	draw_rect(Rect2(rect.position + Vector2(4, 7), Vector2(2, rect.size.y - 14)), accent)
 	var center: Vector2 = rect.position + Vector2(30, 23 if hint.is_empty() else 32)
@@ -487,8 +501,21 @@ func _draw_field_operation() -> void:
 	if show_progress:
 		draw_rect(Rect2(rect.position + Vector2(13, 66), Vector2(244, 4)), Color("3d463a"))
 		draw_rect(Rect2(rect.position + Vector2(13, 66), Vector2(244 * operation.progress(), 4)), accent)
+	if not choice.is_empty():
+		fonts.fit_ellipsized(self, choice, rect.position + Vector2(55, rect.size.y - 12),
+			11, 203, RadioPaint.GOLD, 800)
 	if operation.offers_available():
 		_draw_supply_routes(operation, rect.position + Vector2(0, rect.size.y + 4))
+
+
+func _wave_notice_visible() -> bool:
+	var wave: Dictionary = model.run.get("waveNotice", {})
+	return not wave.is_empty() and float(model.run.elapsed) - float(wave.at) < 3.0
+
+
+func _combine_signal_notice() -> bool:
+	return (_wave_notice_visible() and int(model.run.waveNotice.completed) == 1
+		and model.field_operation.marker_visible())
 
 
 func _bearing(offset: Vector2, inside: bool) -> String:
