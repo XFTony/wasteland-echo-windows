@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_drops()
 	_test_navigation()
 	_test_mastery()
+	_test_draft_cadence()
 	if "--qa-operation-visual" in OS.get_cmdline_user_args():
 		await _test_visual()
 	print("GODOT_FIELD_OPERATION " + JSON.stringify({"checks": _checks, "failures": _failures}))
@@ -64,8 +65,12 @@ func _test_contract(map_id: String) -> void:
 	_check(operation.phase == FieldOperation.Phase.READY and float(model.run.scrap) == cash + operation.reward,
 		map_id + " awards the calibrated signal once")
 	_check(not operation.begin_extraction(model), map_id + " cannot extract early")
+	_check(operation.extraction_brief(model).is_empty(), map_id + " hides the exit estimate before opening")
 	model.run.elapsed = FieldOperation.EXTRACTION_AT
 	_advance(model, 0.5)
+	var estimate: Dictionary = operation.extraction_brief(model)
+	_check(int(estimate.copper) > 0 and int(estimate.bossSeconds) == 30 and not estimate.bossActive,
+		map_id + " previews the real time until the upcoming boss")
 	_check(float(model.run.scrap) == cash + operation.reward and model.run.result == null,
 		map_id + " can continue endless without replaying the reward")
 	model.interact()
@@ -91,6 +96,8 @@ func _test_contract(map_id: String) -> void:
 	_check(model.screen == GameSession.Screen.RESULT_WIN and operation.extracted and int(model.save.wins) == 1
 		and model.save.runHistory.size() == 1 and int(model.run.payout.gold) == 0,
 		map_id + " extraction records one victory using endless settlement")
+	_check(int(estimate.copper) + 2 == int(model.run.payout.copper),
+		map_id + " settlement adds copper for the one enemy defeated after the estimate")
 	model.finish_run("win")
 	_check(model.save.runHistory.size() == 1, map_id + " settlement is idempotent")
 	model.release_entities()
@@ -245,6 +252,38 @@ func _test_mastery() -> void:
 	_check(int(model.run.masteryGain) == 26 and int(model.save.weaponMastery.scrap_pistol.experience) == 2
 		and int(model.save.weaponMastery.rust_revolver.experience) == 24,
 		"two weapons earn their own contribution and only the main contributor earns the run bonus")
+	model.release_entities()
+
+
+func _test_draft_cadence() -> void:
+	var model: RunSimulation = _new_model("red_basin")
+	model.relay.configure(model, "standard")
+	model.relay.draft = 2
+	model.run.elapsed = 45.7
+	model.run.player.xp = model.run.player.xpNext
+	model.tick(0.01)
+	_check(model.screen == GameSession.Screen.UPGRADE, "earned XP presents its choice")
+	model.upgrades.choose(model, model.run.upgradeOptions[0].id)
+	_advance(model, 2.95)
+	_check(model.screen == GameSession.Screen.RUNNING and model.field_operation.marker_visible(),
+		"the first round gives the player time to see the beacon after closing a draft")
+	_advance(model, 0.1)
+	_check(model.screen == GameSession.Screen.RELAY and model.relay.draft == 2,
+		"the due chip is presented after three active seconds")
+	var id: String = model.relay.options[0]
+	model.relay.choose(model, id)
+	_check(id in model.relay.chips and model.relay.draft == 3, "spacing preserves the chip once")
+	model.field_operation.phase = FieldOperation.Phase.READY
+	model.relay.draft = WeaponRelay.TIMINGS.size()
+	model.run.elapsed = FieldOperation.EXTRACTION_AT
+	_place_player(model, model.field_operation.position)
+	model.interact()
+	model.run.player.xp = model.run.player.xpNext
+	model.check_level_up()
+	_check(model.screen == GameSession.Screen.RUNNING, "XP never pauses an active extraction hold")
+	_place_player(model, model.field_operation.position + Vector2(model.field_operation.radius + 32, 0))
+	_advance(model, 0.2)
+	_check(model.screen == GameSession.Screen.UPGRADE, "canceling extraction presents the banked XP")
 	model.release_entities()
 
 

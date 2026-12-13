@@ -376,10 +376,17 @@ func _draw_deployment() -> void:
 	draw_rect(Rect2(right.position.x, readout_y, right.size.x, 34 if compact else 76),
 		Color(0.063, 0.059, 0.047, 0.92))
 	var record: int = RelayRules.record(session.save_data, session.selected("Map"), session.contract)
-	var values: Array[String] = ["持续计时" if session.contract == "classic" else "%d 秒" % record, "%d%%" % roundi(float(map.threat) * 100), "地图交易站"]
+	var threat: int = roundi(float(map.threat) * 100)
+	var best: int = floori(float(session.save_data.bestTime))
+	var rule: Dictionary = session.catalog.parameters("unlockRules", "hero_bulwark")
+	var threshold: int = int(rule.conditions[0].gte)
+	var locked: bool = "bulwark" not in session.save_data.unlockedHeroes
+	var values: Array[String] = ["%d 秒" % (best if session.contract == "classic" else record),
+		"高压 %d%%" % threat if threat >= 130 else "%d%%" % threat,
+		"%d/%d 秒" % [mini(best, threshold), threshold] if locked else "已归队"]
 	for index: int in range(3):
 		var x: float = right.position.x + index * right.size.x / 3 + (9 if compact else 15)
-		fonts.text(self, ["生存" if session.contract == "classic" else "本图最佳", "威胁", "补给"][index], Vector2(x, readout_y + (11 if compact else 24)),
+		fonts.text(self, ["个人最佳" if session.contract == "classic" else "本图最佳", "威胁", "铁卫归队"][index], Vector2(x, readout_y + (11 if compact else 24)),
 			10 if compact else 12, RadioPaint.MUTED, "left", 900)
 		fonts.text(self, values[index], Vector2(x, readout_y + (24 if compact else 52)),
 			13 if compact else 18, RadioPaint.PAPER, "left", 900)
