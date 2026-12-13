@@ -1,0 +1,172 @@
+{
+  "dial": {
+    "sources": [
+      "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks"
+    ],
+    "creators": "Kenney.nl",
+    "inputs": {
+      "switch1.wav": "8524ee5cb3f9d636edad7d82c9fedc0399ec0d4a2b4bead49827d3e06dac01b6"
+    },
+    "sha256": "c2533d6a424a854f0fb058744903bf064f9da329229f4a93ba2b84673246e2a8"
+  },
+  "page": {
+    "sources": [
+      "https://opengameart.org/content/old-pagesflip-with-sound"
+    ],
+    "creators": "yd",
+    "inputs": {
+      "FlippingPages_0.ogg": "d76f9ed7080b8b1a050a942f59f07e03ed35867b8cc6b5eac78f6478e3cbc283"
+    },
+    "sha256": "0696498b5b571be351a6b8168af62f40586b83032f1b3c6d17d781ace6794b12"
+  },
+  "rail0": {
+    "sources": [
+      "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "https://opengameart.org/content/footsteps-0"
+    ],
+    "creators": "TinyWorlds + GboxMikeFozzy",
+    "inputs": {
+      "gravel.ogg": "34e6057ec1581b5cb8802e4942952b00b1dac235bfcb0ed8cff0ceb15a3ebbbf",
+      "01-footstep_0.ogg": "33c9bef5e8aeb1069455699a34a0c5e1ef1787fd3f61594b0859d7e6bb9f9dec"
+    },
+    "sha256": "7aab764846a17f2a492811bcf743e47847d8ea21ea9b5f35ea731329519cfb7f"
+  },
+  "rail1": {
+    "sources": [
+      "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "https://opengameart.org/content/footsteps-0"
+    ],
+    "creators": "TinyWorlds + GboxMikeFozzy",
+    "inputs": {
+      "gravel.ogg": "34e6057ec1581b5cb8802e4942952b00b1dac235bfcb0ed8cff0ceb15a3ebbbf",
+      "02-footstep.ogg": "f05396c807eb8eaecffb2a1ead611ec971c5a7914d1d081c91d7796e852692a2"
+    },
+    "sha256": "543fa5e4b39483d9f54e015b72add4ca7866f8d3bf1f97471f520ed4e8fdbd05"
+  },
+  "rail2": {
+    "sources": [
+      "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "https://opengameart.org/content/footsteps-0"
+    ],
+    "creators": "TinyWorlds + GboxMikeFozzy",
+    "inputs": {
+      "gravel.ogg": "34e6057ec1581b5cb8802e4942952b00b1dac235bfcb0ed8cff0ceb15a3ebbbf",
+      "03-footstep.ogg": "9817cc93897ed1de5da87675b26be4196bfda3daa6f1de9dc4398a68d250cdb9"
+    },
+    "sha256": "dd3e5d2f5089c56659d90e212d4daf3e08e17317db9eb391d31555133776fcb8"
+  },
+  "rail3": {
+    "sources": [
+      "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "https://opengameart.org/content/footsteps-0"
+    ],
+    "creators": "TinyWorlds + GboxMikeFozzy",
+    "inputs": {
+      "gravel.ogg": "34e6057ec1581b5cb8802e4942952b00b1dac235bfcb0ed8cff0ceb15a3ebbbf",
+      "04-footstep.ogg": "b373ff981e44d6f7ba2291225a4803078771029615ed81606136fdb9599906d5"
+    },
+    "sha256": "be60d6056b6cab26e4b5807986d9e86b30c5178346a0bf98abc8556fd648944b"
+  },
+  "sand0": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-SandL1.flac": "93a2630579a82507e3c6ceab9b012f71a50cf8922f4beadb14057dcc0636b099"
+    },
+    "sha256": "2c6ba57063943d6197353b0b6879213ddd86f47ae88451ad10bc2d926cb5e60a"
+  },
+  "sand1": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-SandR1.flac": "3514d12f3369297233e915814364ed02902003d4103b010371c2ac15c2aa48fe"
+    },
+    "sha256": "e709d9daba445f0beaa3ad3ef273fc1e495d31aceba94e332eb3abc90094f091"
+  },
+  "sand2": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-SandL2.flac": "9bb57478cc96e1410cae27d926aa8d77d5f2d368d9776822f63cf0b37c6d2faf"
+    },
+    "sha256": "b0f24d45a5b8523f171d847f9dcfd3399632a1e7761ea89a7bec7b02701822f5"
+  },
+  "sand3": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-SandR2.flac": "0356f659313887f01a9f21fd5bedf57a77073d0d74d57b5621279ee453a80f3c"
+    },
+    "sha256": "8895bdc3ed9c0daa5bc1d97d6afdfa4c586fc9355da09731605d023277ef075f"
+  },
+  "slip": {
+    "sources": [
+      "https://opengameart.org/content/old-pagesflip-with-sound"
+    ],
+    "creators": "yd",
+    "inputs": {
+      "FlippingPages_0.ogg": "d76f9ed7080b8b1a050a942f59f07e03ed35867b8cc6b5eac78f6478e3cbc283"
+    },
+    "sha256": "1038197407f0dbc89736ff22cad1c712637cbd84489efffb5ef144b08eaf3e25"
+  },
+  "stamp": {
+    "sources": [
+      "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks"
+    ],
+    "creators": "TinyWorlds + Kenney.nl",
+    "inputs": {
+      "wood01.ogg": "482d97c5e1e6eb7b239be46f25d093ebebb94cefb56eedb04807b6a5dc68e972",
+      "switch22.wav": "e163ad9ddb8f365f3fd1136d796c97820b09879c967bd90ef1df604f635cc27e"
+    },
+    "sha256": "cd19e9d3155297c5174c2918f103366061ed1d034c622190f7c0d76f0789a1b0"
+  },
+  "stone0": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-StoneL1.flac": "7cfa4a2f500ae2bd19a961022296611d837c34ca2e556fe68deb692388f49971"
+    },
+    "sha256": "74f8a84070d20dc1bf4a31dd209a9e6603b56305fb6882bcaeffa75dabb1dd4f"
+  },
+  "stone1": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-StoneR1.flac": "7073bddd2e3ba432e15a83844180c0ebc52835c2c6bab0fa902ee5952499c729"
+    },
+    "sha256": "01c788b4c08ab3ef6a4567382172d7dd1659c648483b25b2bbc29eec9bafe546"
+  },
+  "stone2": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-StoneL2.flac": "dcbd6be44af4b3206daa36c5398035ca527bb057c51ce00482b9ca6356be2468"
+    },
+    "sha256": "6226379d28b2ea71240951b6d26e49fe04724636aeb3e93b3a4fe60c17863165"
+  },
+  "stone3": {
+    "sources": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "creators": "Fantozzi / qubodup",
+    "inputs": {
+      "Fantozzi-footsteps/flac/Fantozzi-StoneR2.flac": "d66330b4a32e93b0dfdcb8c53667654de8702a0fa48b2d06c48d94dc66b3e1cc"
+    },
+    "sha256": "0a21cba924dc71f928af386ebc7af5eb1faa1c824c8df725ce295f12a935c54e"
+  }
+}

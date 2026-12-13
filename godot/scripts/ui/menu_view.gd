@@ -2,6 +2,8 @@ class_name MenuView
 extends Control
 ## Layout arithmetic follows the reference pages; interaction uses native Controls.
 
+const Story = preload("res://scripts/presentation/field_story.gd")
+
 var session: GameSession
 var assets: AssetStore
 var fonts: UiFonts
@@ -334,8 +336,8 @@ func _draw_deployment() -> void:
 		Color(0.055, 0.051, 0.039, 0.9))
 	fonts.title(self, "作战部署", margin + Vector2(14 if compact else 24,
 		float(layout.header) * 0.42), 25 if compact else 43)
-	fonts.text(self, "选择战区和委托", margin + Vector2(15 if compact else 26,
-		float(layout.header) * 0.8), 10 if compact else 12, RadioPaint.MUTED, "left", 600)
+	fonts.fit(self, Story.note(session.selected("Map"), 0), margin + Vector2(15 if compact else 26,
+		float(layout.header) * 0.8), 10 if compact else 12, 247 if compact else 460, RadioPaint.PAPER, "left", 600)
 	var left: Rect2 = layout.left
 	var right: Rect2 = layout.right
 	draw_rect(left, Color(0.106, 0.114, 0.086, 0.88))

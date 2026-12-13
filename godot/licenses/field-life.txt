@@ -1,0 +1,12 @@
+Wasteland Echo - field-life audio credits (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+yd  https://opengameart.org/content/old-pagesflip-with-sound
+Kenney.nl  https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
+TinyWorlds  https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+Fantozzi / qubodup  https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+GboxMikeFozzy  https://opengameart.org/content/footsteps-0
+
+page/slip: cropped book flip. dial: switch. stamp: wood and switch mix.
+stone/sand: Fantozzi. rail: subway steps mixed with gravel.
+All clips trimmed, levelled and resampled to mono PCM, 24 kHz.

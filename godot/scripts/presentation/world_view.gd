@@ -2,6 +2,13 @@ class_name WorldView
 extends Node2D
 ## The scene owns presentation; all hit tests remain in the fixed-step simulation.
 
+const Story = preload("res://scripts/presentation/field_story.gd")
+
+signal footfall(surface: String)
+
+var _prints: Array[Dictionary] = []
+var _last_print: float = -INF
+
 const DrawLayer = preload("res://scripts/presentation/world_draw_layer.gd")
 const SIGNAL_ART: Texture2D = preload("res://assets/world/props/field-signal.png")
 
@@ -190,7 +197,9 @@ func synchronize() -> void:
 	visible_world = Rect2(camera_position, dimensions)
 	map_scene.update_view(visible_world, _frame)
 	_player.position = (Vector2(float(player.x), float(player.y)) - camera_position).round() + camera_position
+	_player.reduced_motion = bool(_model.save.settings.get("reducedMotion", false))
 	_player.sample(player, run.elapsed, _last_shot, run.attack, run.input)
+	_track_feet(float(run.elapsed))
 	_player.modulate.a = 0.48 if float(player.invulnerable) > 0 and int(float(run.elapsed) * 20) % 2 == 0 and _model.save.settings.flashes != "off" else 1.0
 	var delta: float = maxf(0, float(run.elapsed) - _previous_elapsed)
 	_previous_elapsed = run.elapsed
@@ -302,11 +311,59 @@ func _draw_ground(canvas: CanvasItem) -> void:
 			_canvas.draw_colored_polygon(PackedVector2Array([
 				Vector2(base.position.x + 2, base.end.y - band), Vector2(base.end.x, base.end.y - band),
 				Vector2(base.end.x + 10, base.end.y + 7), Vector2(base.position.x + 10, base.end.y + 7)]), Color(0.06, 0.065, 0.045, 0.24))
+	var origin := Vector2.ONE * (_model.world_size / 2)
+	var at: Vector2 = Story.location(_model.run.mapId, origin)
+	if visible_world.grow(65).has_point(at):
+		Story.paint(canvas, _model.run.mapId, at, _model.field_operation.calibrated_at > 0,
+			0.0 if _player.reduced_motion else float(_model.run.elapsed))
+	_draw_traces(canvas)
 	_draw_interactives()
 	_draw_field_signal(canvas)
 	_draw_supply_zones(canvas)
 	impacts.paint_corpses(_canvas, visible_world)
 	_draw_attack_effects(false)
+
+
+func surface_at(point: Vector2) -> String:
+	var layout: Dictionary = map_scene.definition.layout
+	for track: Dictionary in layout.tracks:
+		if Rect2(track.x, track.y, track.w, track.h).has_point(point):
+			return "rail"
+	for road: Dictionary in layout.roads:
+		if Rect2(road.x, road.y, road.w, road.h).has_point(point):
+			return "stone"
+	for zone: Dictionary in layout.zones:
+		if zone.surface in ["concrete", "pavement"] and Rect2(zone.x, zone.y, zone.w, zone.h).has_point(point):
+			return "stone"
+	return "sand" if _model.run.mapId == "red_basin" else "stone"
+
+
+func _track_feet(now: float) -> void:
+	while not _prints.is_empty() and now - float(_prints[0].at) > 1.1:
+		_prints.pop_front()
+	if not _player.landed or now < _model.relay.dash_until or now - _last_print < 0.115:
+		return
+	_last_print = now
+	var at: Vector2 = _player.position + _player.travel.orthogonal() * (7 if _player.phase < 0.5 else -7)
+	var surface: String = surface_at(at)
+	footfall.emit(surface)
+	if not _player.reduced_motion:
+		_prints.append({"position": at, "at": now, "surface": surface, "angle": _player.travel.angle()})
+
+
+func _draw_traces(canvas: CanvasItem) -> void:
+	for mark: Dictionary in _prints:
+		var age: float = float(_model.run.elapsed) - float(mark.at)
+		var alpha: float = clampf(1.0 - age / 1.1, 0, 1)
+		canvas.draw_set_transform(mark.position, mark.angle)
+		var ink := Color("241813", alpha * (0.52 if mark.surface == "sand" else 0.26))
+		canvas.draw_rect(Rect2(-6, -3, 4, 6), ink)
+		canvas.draw_rect(Rect2(0, -3, 7, 6), ink)
+		if age < 0.25 and mark.surface != "stone":
+			for i: int in range(4):
+				var p := Vector2(-age * (35 + i * 24), (i - 1.5) * (4 + age * 22))
+				canvas.draw_rect(Rect2(p, Vector2(3, 2)), Color("dcb483", (0.25 - age) * 1.9))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_supply_zones(canvas: CanvasItem) -> void:

@@ -2,6 +2,8 @@ class_name BattleView
 extends Control
 ## HUD and modal pages use native focusable controls over the live world.
 
+const Story = preload("res://scripts/presentation/field_story.gd")
+
 signal action_requested(command: String)
 
 const MARKET_TABS: Array = [
@@ -914,6 +916,14 @@ func _draw_pause() -> void:
 		21, RadioPaint.PAPER, "right", 900, "mono")
 	draw_line(point + Vector2(25, 64 if compact else 76),
 		Vector2(rect.end.x - 25, point.y + (64 if compact else 76)), Color("564f3c"))
+	if size.y >= 510 and model.field_operation.phase != FieldOperation.Phase.DISABLED:
+		var live: bool = model.field_operation.calibrated_at > 0
+		var slip := Rect2(rect.position.x, rect.end.y + 12, rect.size.x, 47)
+		RadioPaint.surface(self, slip, true, true)
+		RadioPaint.paper_clip(self, slip.position + Vector2(11, -4), 23)
+		fonts.fit(self, "回音" if live else "遗物", slip.position + Vector2(20, 24), 14, 54, RadioPaint.ORANGE, "left", 900)
+		fonts.fit(self, Story.note(model.run.mapId, 2 if live else 1), slip.position + Vector2(78, 24),
+			14, slip.size.x - 96, RadioPaint.INK, "left", 700)
 	var help: String = "手柄 Menu / B 继续 · A 确认" if _using_gamepad else "P / Esc 继续 · 方向键选择"
 	if not model.relay.chips.is_empty():
 		help = "芯片   " + RelayView.chip_names(model.relay)

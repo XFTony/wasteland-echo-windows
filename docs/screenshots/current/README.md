@@ -26,3 +26,5 @@
 | old-basin.png | output/material/before/terrain-red_basin.png |
 
 old-freight 和 old-basin 来自 a9c1630 加同一截图入口。两组战区对照均使用种子 728。
+
+stride-freight_nexus、terrain-red_basin 和 reply-echo_district 来自 output/weapon-relay/screenshots 同名文件。测试注入位置、角色与校准状态，暂停时间不代表正常完成时间。
