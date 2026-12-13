@@ -11,6 +11,10 @@ func _init() -> void:
 
 func _run() -> void:
 	var catalog: GameCatalog = load("res://content/game_catalog.tres") as GameCatalog
+	for cue: String in ["dial", "stamp", "page", "slip"]:
+		var sample: AudioStreamWAV = NativeAudio.material_wave(cue)
+		_check(sample.get_length() > 0.05 and sample.get_length() < 0.25, "short foley " + cue)
+		_check(sample.data == NativeAudio.material_wave(cue).data, "repeatable foley " + cue)
 	var controls := GameInput.new()
 	var codes: Array[String] = ["KeyW", "KeyA", "KeyS", "KeyD", "Digit1", "Space", "Enter",
 		"Escape", "Backspace", "Tab", "ArrowUp", "Numpad0", "Numpad9", "NumpadEnter",

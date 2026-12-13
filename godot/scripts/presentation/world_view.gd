@@ -94,6 +94,8 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 	_player = CharacterVisual.new()
 	_player.name = "PlayerVisual"
 	_player.combat_view = true
+	if map_scene.art_profile != null:
+		_player.modulate = Color.WHITE.lerp(map_scene.art_profile.prop_tint, 0.65)
 	_player.z_index = 0
 	_depth_root.add_child(_player)
 	_player.configure(model.catalog, assets)

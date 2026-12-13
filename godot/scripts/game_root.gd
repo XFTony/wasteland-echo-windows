@@ -42,7 +42,7 @@ func _ready() -> void:
 	audio.name = "Audio"
 	add_child(audio)
 	audio.configure(catalog)
-	session.changed.connect(_session_changed)
+	session.menu_action.connect(_menu_feedback)
 	Input.joy_connection_changed.connect(_joy_connection_changed)
 	if "--qa-ui" in arguments:
 		_capture_ui.call_deferred()
@@ -59,9 +59,19 @@ func _ready() -> void:
 		_play_startup.call_deferred()
 
 
-func _session_changed() -> void:
-	if audio != null:
-		audio.play_tone("ui")
+func _menu_feedback(command: String) -> void:
+	var kind: String = "click"
+	match command.get_slice(":", 0):
+		"shopPage", "inventoryPage", "workshopPage", "stockTab", "relayArchive":
+			kind = "page"
+		"inspectStock", "inventory", "shop":
+			kind = "slip"
+		"buy", "equip", "selectSkin", "selectWeapon":
+			kind = "stamp"
+		"mapPrev", "mapNext", "heroNext", "heroPrev", "adjust", "contract":
+			kind = "dial"
+	menu.feedback(command, kind)
+	audio.play_material(kind, session.save_data.settings)
 
 
 func _package_probe() -> void:

@@ -125,7 +125,12 @@ static func paint(view: MenuView) -> void:
 		fonts.text(view, "%d / %d" % [data.page + 1, data.pages], Vector2(shelf.get_center().x, view.size.y - pad - 17),
 			14, RadioPaint.PAPER_LIGHT, "center", 900, "mono")
 	if not data.chosen.is_empty():
+		var remaining: float = 1.0 - view.motion
+		if view.gesture in ["slip", "page"]:
+			ledger.position.y -= 14 * remaining * remaining
 		_receipt(view, ledger, data)
+		if view.gesture == "page" and remaining > 0:
+			RadioPaint.fold(view, ledger, remaining)
 
 
 static func _receipt(view: MenuView, rect: Rect2, data: Dictionary) -> void:
@@ -167,6 +172,13 @@ static func _receipt(view: MenuView, rect: Rect2, data: Dictionary) -> void:
 	var currency: String = "金币" if item.currency == "gold" else "铜币"
 	var note: String = "购入后剩余 %d %s" % [int(status.balance - item.price), currency]
 	if status.owned:
+		var mark := Vector2(p.x + width - 43, p.y + body * 0.89)
+		var press: float = 1.0 - view.motion if view.gesture == "stamp" else 0.0
+		view.draw_set_transform(mark, -0.09, Vector2.ONE * (1.0 + 0.25 * press))
+		view.draw_rect(Rect2(-35, -14, 70, 28), RUST, false, 2)
+		view.draw_rect(Rect2(-32, -11, 64, 22), RUST, false, 1)
+		fonts.text(view, "已入账", Vector2.ZERO, 12, RUST, "center", 900)
+		view.draw_set_transform_matrix(Transform2D.IDENTITY)
 		note = "已收入背包，换装不扣款"
 	elif status.ruleLocked:
 		note = str(view.session.catalog.parameters("unlockRules", item.unlockRuleId).get("description", "取得蓝图后开放"))
@@ -174,4 +186,4 @@ static func _receipt(view: MenuView, rect: Rect2, data: Dictionary) -> void:
 		note = "第 %d 章开放" % item.unlockStage
 	elif status.status == "insufficient":
 		note = "还差 %d %s" % [int(item.price - status.balance), currency]
-	fonts.fit(view, note, p + Vector2(0, body * 0.895), 15, width, RUST, "left", 900)
+	fonts.fit(view, note, p + Vector2(0, body * 0.895), 15, width - (96 if status.owned else 0), RUST, "left", 900)

@@ -156,7 +156,19 @@ static func horizon(canvas: CanvasItem, rect: Rect2, station: String) -> void:
 			Color(INK, shade * 0.78))
 
 
-## Short grain, dark underside and paired brass tacks on the shop shelves.
+static func fold(canvas: CanvasItem, rect: Rect2, remaining: float) -> void:
+	var length: float = minf(115, rect.size.x * 0.27) * remaining
+	if length < 2:
+		return
+	var corner: Vector2 = rect.position + Vector2(rect.size.x, 0)
+	var a := corner - Vector2(length, 0)
+	var b := corner + Vector2(0, length * 0.75)
+	var c := Vector2(a.x, b.y)
+	canvas.draw_colored_polygon(PackedVector2Array([a, b, c + Vector2(-4, 6)]), Color("49321a55"))
+	canvas.draw_colored_polygon(PackedVector2Array([a, b, c]), PAPER_LIGHT)
+	canvas.draw_line(a, b, PAPER_EDGE, 1)
+
+
 static func timber(canvas: CanvasItem, rect: Rect2) -> void:
 	canvas.draw_rect(rect, Color("351f14"))
 	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y - 3)), Color("724126"))

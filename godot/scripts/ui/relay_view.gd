@@ -119,7 +119,7 @@ static func _paint_card(view: BattleView, index: int, id: String, gun: bool) -> 
 		view.draw_line(start, start + Vector2(image_area.size.x - 10, 0), Color(tint, 0.07))
 	if gun:
 		fonts.fit_ellipsized(view, style, p + Vector2(0, 163), 12, width, Color("514633"), 700)
-		var art: Texture2D = view.assets.weapon_texture(id)
+		var art: Texture2D = view.assets.item_texture("weapon", id)
 		if art != null:
 			var scale_factor: float = minf((width - 16) / art.get_width(), 67.0 / art.get_height())
 			var dims: Vector2 = art.get_size() * scale_factor
@@ -223,6 +223,8 @@ static func archive(view: MenuView) -> void:
 		view.draw_line(Vector2(p.x, rect.end.y - 37), rect.end - Vector2(15, 37), RadioPaint.PAPER_EDGE)
 		fonts.fit(view, "进化 · " + str(RelayRules.EVOLUTIONS[key]), p + Vector2(0, height - 21),
 			12, width - 30, ink, "left", 900)
+		if view.gesture == "page" and view.motion < 1:
+			RadioPaint.fold(view, rect, 1.0 - view.motion)
 		i += 1
 	var y: float = frame.end.y - 83
 	fonts.text(view, "各区最佳秒数  /  90 秒达标", Vector2(frame.position.x + 24, y), 14, RadioPaint.PAPER_LIGHT, "left", 900)

@@ -211,6 +211,46 @@ func _play_shot(id: String, interval: float, empowered: bool = false, delay: flo
 			0.28, pitch, delay + minf(0.085, interval * 0.4))
 
 
+## Deterministic dry foley. No shared RNG or additional audio players.
+func play_material(kind: String, settings: Dictionary) -> void:
+	_settings = settings
+	if kind == "click":
+		play_tone("ui", 0.65)
+		return
+	if not _tones.has(kind):
+		_tones[kind] = material_wave(kind)
+	_play(_tones[kind], 0.66)
+
+
+static func material_wave(kind: String) -> AudioStreamWAV:
+	var count: int = {"dial": 1500, "stamp": 3200, "slip": 3500, "page": 5200}[kind]
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 728
+	var filtered: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / 22050.0
+		var x: float = float(i) / count
+		var white: float = noise.randf_range(-1, 1)
+		filtered = lerpf(filtered, white, 0.32)
+		var sample: float
+		if kind == "stamp":
+			sample = (0.32 * sin(TAU * 138 * t) + filtered * 0.7) * exp(-45 * t)
+		elif kind == "dial":
+			var tap: float = fmod(t, 0.034)
+			sample = (0.17 * sin(TAU * 1650 * tap) + 0.25 * white) * exp(-310 * tap)
+		else:
+			var rustle: float = 0.6 + 0.4 * sin(x * (11 if kind == "page" else 4))
+			sample = (white - filtered) * sin(PI * x) * rustle * 0.13
+		bytes.encode_s16(i * 2, roundi(sample * 32767 * minf(1, (count - i) / 80.0)))
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	wave.data = bytes
+	return wave
+
+
 func play_tone(id: String, gain: float = 1.0) -> void:
 	if not _tones.has(id):
 		if not TONES.has(id):

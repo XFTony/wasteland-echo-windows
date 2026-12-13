@@ -30,12 +30,15 @@ func _run() -> void:
 		view.configure(model, assets, map)
 		model.start_run({"mapId": id, "seed": 88, "tutorial": false, "layout": map.current_layout()})
 		view.synchronize()
-		_check(map.has_painted_ground() == (id == "echo_district"), id + " painted-ground pilot is limited to old town")
+		_check(map.has_painted_ground(), id + " uses continuous terrain")
 		_check(layer.visible != map.has_painted_ground(), id + " only one opaque ground renderer is active")
-		if id == "echo_district":
+		if map.has_painted_ground():
 			var painted: EchoGround = map.get_node("IllustratedGround") as EchoGround
 			var surface: ShaderMaterial = painted._surface.material as ShaderMaterial
 			_check(int(surface.get_shader_parameter("road_count")) == original.layout.roads.size(), "painted road union uses the actual layout")
+			if id == "freight_nexus":
+				_check(painted._stamps.any(func(mark: Dictionary) -> bool:
+					return mark.key == "rail" and is_equal_approx(mark.angle, PI / 2)), "vertical freight loop")
 			var clean_crossings: bool = true
 			for stamp: Dictionary in painted._stamps:
 				if stamp.key != "curb":

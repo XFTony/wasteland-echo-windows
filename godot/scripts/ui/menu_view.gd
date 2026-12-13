@@ -10,6 +10,31 @@ var _buttons: Array[RadioButton] = []
 var _portrait: CharacterVisual
 var _gradient: GradientTexture2D
 var _refresh_queued: bool = false
+var motion: float = 1.0
+var gesture: String = ""
+var gesture_action: String = ""
+var _motion_tween: Tween
+
+
+func feedback(command: String, kind: String) -> void:
+	if _motion_tween != null:
+		_motion_tween.kill()
+	gesture = kind
+	gesture_action = command
+	_set_motion(1.0)
+	if bool(session.save_data.settings.get("reducedMotion", false)) or kind == "click" or not visible:
+		return
+	_set_motion(0.0)
+	_motion_tween = create_tween()
+	_motion_tween.tween_method(_set_motion, 0.0, 1.0, 0.24 if kind == "page" else 0.17)
+
+
+func _set_motion(progress: float) -> void:
+	motion = progress
+	queue_redraw()
+	for button: RadioButton in _buttons:
+		if button.action_id == gesture_action or gesture == "page" or gesture == "stamp":
+			button.queue_redraw()
 
 
 func setup(game_session: GameSession, asset_store: AssetStore) -> void:
