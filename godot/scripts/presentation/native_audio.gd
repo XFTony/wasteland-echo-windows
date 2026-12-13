@@ -34,6 +34,32 @@ var _sfx_bus_index: int = -1
 var _suspended: bool = false
 var _shutting_down: bool = false
 var _noise_cursor: int = 0
+var _last_step_at: float = -INF
+var _step_index: int = 0
+const SURFACES: Array[String] = ["stone", "sand", "rail"]
+const DESK: Array[String] = ["page", "slip", "stamp", "dial"]
+var _foley: Dictionary = {}
+
+
+func load_foley() -> void:
+	var names: Array[String] = DESK.duplicate()
+	for surface: String in SURFACES:
+		for i: int in range(4):
+			names.append(surface + str(i))
+	for id: String in names:
+		var path: String = "res://assets/audio/field-life/" + id + ".wav"
+		if ResourceLoader.exists(path):
+			_foley[id] = load(path) as AudioStreamWAV
+
+
+func footfall(surface: String) -> void:
+	if _suspended or _clock - _last_step_at < 0.115:
+		return
+	_last_step_at = _clock
+	var clip: AudioStream = _foley.get(surface + str(_step_index % 4))
+	_step_index += 1
+	if clip != null:
+		_play(clip, 0.27, 1.0, true)
 
 
 func _exit_tree() -> void:
@@ -54,6 +80,7 @@ func shutdown() -> void:
 
 func configure(catalog: GameCatalog) -> void:
 	_catalog = catalog
+	load_foley()
 	_sfx_bus_index = AudioServer.get_bus_index(SFX_BUS)
 	if _sfx_bus_index < 0:
 		AudioServer.add_bus()
@@ -216,6 +243,9 @@ func play_material(kind: String, settings: Dictionary) -> void:
 	_settings = settings
 	if kind == "click":
 		play_tone("ui", 0.65)
+		return
+	if _foley.has(kind):
+		_play(_foley[kind], 0.69, 1.0, true)
 		return
 	if not _tones.has(kind):
 		_tones[kind] = material_wave(kind)

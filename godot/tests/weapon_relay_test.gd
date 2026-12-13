@@ -410,6 +410,20 @@ func _test_view() -> void:
 			session.save_data.selectedMap = site
 			_game.call("_start_run", {"seed": 728, "tutorial": false, "mapId": site})
 			await _capture("terrain-" + site)
+			var run_view: WorldView = _game.get("world")
+			var sim: RunSimulation = _game.get("simulation")
+			sim.run.player.heroId = {"echo_district": "ranger", "freight_nexus": "mechanic", "red_basin": "bulwark"}[site]
+			for i: int in range(19):
+				sim.run.elapsed += 0.033
+				sim.run.player.x += 6
+				run_view.synchronize()
+			await _capture("stride-" + site)
+			sim.toggle_pause()
+			await _capture("memo-" + site)
+			sim.field_operation.calibrated_at = 0.4
+			_game.get("battle").queue_redraw()
+			run_view.synchronize()
+			await _capture("reply-" + site)
 	var audio: NativeAudio = _game.get("audio")
 	audio.shutdown()
 	_game.queue_free()

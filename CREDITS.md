@@ -25,3 +25,5 @@
 - 战地工坊v2：6种卡面、42个改件物件、13件枪体和8类敌人倒地帧由OpenAI内置ImageGen原创生成；已有项目敌人仅用作形象参考。原图、完整提示词、技术裁切与SHA见[工作包](art/combat/fieldcraft-v2/README.md)。生成素材记录适用服务条款，不标为第三方CC0；不含《元气骑士》或《土豆兄弟》的拆包素材。另有5段项目原创离线合成短音效，源及SHA单列保存。
 
 未来新增的图片、字体、音乐、音效或第三方代码，必须先登记到 `docs/assets-ledger.csv`，写明来源、作者、许可证、修改情况和署名文本，再进入发布包。
+
+- 营地与脚步音效采用 yd、Kenney.nl、TinyWorlds、Fantozzi（qubodup 整理）及 GboxMikeFozzy 的 CC0 音频，经裁切、调速、混合与电平调整。见[来源与许可](godot/licenses/field-life.txt)及[输入输出 SHA-256](docs/qa/field-life-audio.json)。

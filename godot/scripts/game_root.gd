@@ -228,6 +228,7 @@ func _start_run(options: Dictionary = {}) -> void:
 	world.name = "WorldView"
 	$World.add_child(world)
 	world.configure(simulation, assets, map)
+	world.footfall.connect(audio.footfall)
 	var run_options: Dictionary = {"layout": map.current_layout(), "fieldOperation": true, "contract": session.contract,
 		"tutorial": false if _qa_capture else not session.save_data.tutorialCompleted and not session.save_data.tutorialSkipped}
 	run_options.merge(options, true)
