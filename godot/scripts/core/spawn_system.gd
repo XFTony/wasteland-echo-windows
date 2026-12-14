@@ -80,7 +80,8 @@ func spawn_at_edge(model: RunSimulation, kind: String) -> Dictionary:
 	var player: Dictionary = model.run.player
 	if model.run.endless and model.world_size >= 1600:
 		var width: float = CombatViewRules.WIDTH
-		var height: float = CombatViewRules.HEIGHT
+		# Both view settings share a spawn perimeter so camera changes cannot reroll encounters.
+		var height: float = CombatViewRules.HEIGHT / (CombatViewRules.FIELD_Y if model.field_styles else 1.0)
 		var cx: float = clampf(float(player.x) - width / 2, 0, model.world_size - width)
 		var cy: float = clampf(float(player.y) - height / 2, 0, model.world_size - height)
 		var view := Rect2(cx, cy, width, height)

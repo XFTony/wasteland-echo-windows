@@ -16,6 +16,8 @@ const SIGNAL_ART: Texture2D = preload("res://assets/world/props/field-signal.png
 var map_scene: MapScene
 var camera_position: Vector2 = Vector2.ZERO
 var zoom: float = 1.0
+var floor_y: float = 1.0
+var elevation: float = 0.0
 var visible_world: Rect2
 var battle_screen: Rect2
 var _model: RunSimulation
@@ -39,6 +41,7 @@ var _letterbox: Node2D
 var _depth_root: Node2D
 var _signal_sprite: Sprite2D
 var _cache_sprites: Dictionary[FieldOperation.Cache, Sprite2D] = {}
+var _pillars: Array[Node2D] = []
 var _prop_visuals: Array[MapPropVisual] = []
 var _occlusion_enemies: Array[Dictionary] = []
 var _enemy_visuals: Dictionary = {}
@@ -123,7 +126,11 @@ func configure(model: RunSimulation, assets: AssetStore, scene: MapScene) -> voi
 
 func screen_to_world(point: Vector2) -> Vector2:
 	var within: Vector2 = point.clamp(battle_screen.position, battle_screen.end)
-	return (within - battle_screen.position) / zoom + camera_position
+	return (within - battle_screen.position) / Vector2(zoom, zoom * floor_y) + camera_position
+
+
+func unproject_stick(stick: Vector2) -> Vector2:
+	return Vector2(stick.x, stick.y / floor_y).normalized() * stick.length()
 
 
 func consume(events: Array[Dictionary]) -> void:
@@ -132,7 +139,7 @@ func consume(events: Array[Dictionary]) -> void:
 		if event.type == "signature" and _effects.size() < 128:
 			var spec: Array = RunSimulation.Styles.TRAITS[event.id]
 			_effects.append({"x": event.x, "y": event.y, "angle": event.angle, "color": spec[2],
-				"motif": spec[4], "beat": spec[3], "age": 0.0, "duration": 0.19})
+				"tip": event.tip, "motif": spec[4], "beat": spec[3], "age": 0.0, "duration": 0.19})
 		elif event.type == "shot":
 			var weapon: Dictionary = _model.catalog.parameters("weapons", event.weaponId)
 			if weapon.get("attackType") in ["slash", "slam"]:
@@ -155,7 +162,8 @@ func consume(events: Array[Dictionary]) -> void:
 				if event.get("weaponId") != null:
 					impact_color = str(_model.catalog.metadata.weaponFeedback.get(event.weaponId, {}).get("impact", impact_color))
 				_effects.append({"x": event.x, "y": event.y, "age": 0.0,
-					"duration": 0.18, "color": impact_color})
+					"duration": 0.43 if event.get("kind") in ["explosion", "slam"] else 0.18,
+					"impact": event.get("kind", ""), "color": impact_color})
 			if event.type == "weaponImpact" and event.get("kind") == "slam":
 				_camera_kick = minf(2, _camera_kick + 0.75)
 		elif event.type == "relayPulse" and _effects.size() < 128:
@@ -187,7 +195,9 @@ func synchronize() -> void:
 		viewport = Vector2(1280, 720)
 	battle_screen = CombatViewRules.screen_rect(viewport)
 	zoom = battle_screen.size.x / CombatViewRules.WIDTH
-	var dimensions: Vector2 = CombatViewRules.SIZE
+	floor_y = CombatViewRules.floor_scale(_model)
+	elevation = sqrt(maxf(0, 1.0 - floor_y * floor_y)) / floor_y
+	var dimensions := Vector2(CombatViewRules.WIDTH, CombatViewRules.HEIGHT / floor_y)
 	var shake: Vector2 = Vector2.ZERO
 	var shake_setting: String = str(_model.save.settings.screenShake)
 	if float(player.invulnerable) > 0 and shake_setting != "off":
@@ -197,8 +207,10 @@ func synchronize() -> void:
 	var camera_offset: Vector2 = _recoil_aim * _camera_kick * recoil_scale - shake
 	camera_position = Vector2(clampf(float(player.x) - dimensions.x / 2 + camera_offset.x, 0, maxf(0, _model.world_size - dimensions.x)),
 		clampf(float(player.y) - dimensions.y / 2 + camera_offset.y, 0, maxf(0, _model.world_size - dimensions.y)))
-	position = battle_screen.position - camera_position * zoom
-	scale = Vector2.ONE * zoom
+	scale = Vector2(zoom, zoom * floor_y)
+	position = battle_screen.position - camera_position * scale
+	_player.floor_y = floor_y
+	_signal_sprite.scale.y = 2.0 / floor_y
 	visible_world = Rect2(camera_position, dimensions)
 	map_scene.update_view(visible_world, _frame)
 	_player.position = (Vector2(float(player.x), float(player.y)) - camera_position).round() + camera_position
@@ -227,6 +239,8 @@ func synchronize() -> void:
 		if not active_ids.has(id):
 			_enemy_states.erase(id)
 	_sync_depth_visuals(active_ids)
+	if _model.station != null:
+		_sync_pillars(player)
 	var operation: FieldOperation = _model.field_operation
 	_signal_sprite.visible = operation.marker_visible() and _visible(operation.position.x, operation.position.y, 120)
 	_signal_sprite.position = operation.position
@@ -235,7 +249,9 @@ func synchronize() -> void:
 		sprite.visible = operation.offers_available()
 		if sprite.visible:
 			sprite.position = operation.caches[kind]
+		sprite.scale.y = 2.0 / floor_y
 	for prop: MapPropVisual in _prop_visuals:
+		prop.project(floor_y)
 		prop.update_occlusion(player, _occlusion_enemies, visible_world)
 	_frame += 1
 	_ground_layer.queue_redraw()
@@ -323,6 +339,20 @@ func _draw_ground(canvas: CanvasItem) -> void:
 	elif visible_world.grow(65).has_point(at):
 		Story.paint(canvas, _model.run.mapId, at, _model.field_operation.calibrated_at > 0,
 			0.0 if _player.reduced_motion else float(_model.run.elapsed))
+	if elevation > 0:
+		for shot: Dictionary in _model.projectiles:
+			if not shot.active or not _visible(shot.x, shot.y):
+				continue
+			var point := Vector2(shot.x, shot.y + elevation * 18)
+			var back := -Vector2(shot.vx, shot.vy).normalized()
+			canvas.draw_line(point, point + back * 14, Color("160e0a85"), 5)
+			if shot.weaponId in ["frost_projector", "ember_sprayer"]:
+				var cold: bool = shot.weaponId == "frost_projector"
+				var fog := Color("acd7d9") if cold else Color("efa35b")
+				for i: int in range(4):
+					var p := point + back * i * 6
+					canvas.draw_circle(p, 7+i*2, Color(fog, 0.17 - i * 0.035))
+					canvas.draw_line(p, p - Vector2(0,(6+i*4)*elevation), Color(fog,0.48), 2)
 	_draw_traces(canvas)
 	_draw_interactives()
 	_draw_field_signal(canvas)
@@ -439,7 +469,9 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 		var alpha: float = 1 - float(fx.age) / float(fx.duration)
 		var point := Vector2(fx.x, fx.y)
 		var color := Color(Color(fx.color), alpha)
-		if fx.has("motif"):
+		if fx.get("impact") in ["explosion", "slam"]:
+			_impact_depth(canvas, point, fx.impact == "slam", 1.0 - alpha)
+		elif fx.has("motif"):
 			_signature(canvas, point, fx, color, 1.0 - alpha)
 		elif fx.has("pulse"):
 			var radius: float = maxf(2, float(fx.pulse) * (1.0 - alpha * alpha))
@@ -480,13 +512,30 @@ func _draw_foreground(canvas: CanvasItem) -> void:
 				canvas.draw_dashed_line(start, start + line * fraction, Color(warning, 0.84), 2, 9)
 
 
+func _impact_depth(c: CanvasItem, center: Vector2, heavy: bool, progress: float) -> void:
+	var t: float = clampf(progress, 0, 1)
+	var falloff: float = 1.0 - t
+	var low: bool = _model.save.settings.get("reducedMotion", false)
+	var height: float = elevation * (0.18 if low else 1.0)
+	if not heavy:
+		for k: int in range(4):
+			var puff := center + Vector2((k-1.5) * 9, -height * (22 + k * 14) * t)
+			c.draw_circle(puff, 11 + t * 19, Color(0.25,0.20,0.16,0.32 * falloff))
+	for i: int in range(9):
+		var ray: Vector2 = Vector2.from_angle(i * TAU / 9 + 0.24)
+		var ground := center + ray * (16 + (i % 3 + 1) * 12) * t
+		var tip := ground - Vector2(0, height * (39 + i % 4 * 17) * 4 * t * falloff)
+		c.draw_circle(ground, 3, Color(0.09,0.06,0.04,falloff * 0.6))
+		c.draw_line(tip - ray * 5, tip, Color(Color("bc9d73") if heavy else Color("ffb353"), falloff), 4 if heavy else 2)
+
+
 func _signature(canvas: CanvasItem, point: Vector2, fx: Dictionary, color: Color, t: float) -> void:
 	var dir := Vector2.from_angle(fx.angle)
 	var side := dir.orthogonal()
 	var reach: float = 42 + t * 47 + float(fx.beat) * 2
 	if _player.reduced_motion:
 		reach = 47
-	var start := point + dir * 21 - Vector2(0, 16)
+	var start: Vector2 = fx.tip
 	match str(fx.motif):
 		"ring":
 			canvas.draw_arc(start, reach * 0.48, 0, TAU, 28, color, 3)
@@ -580,7 +629,7 @@ func _draw_enemy(enemy: Dictionary, local: bool = false) -> void:
 	_canvas.draw_circle(Vector2.ZERO, float(enemy.radius) + (5 if enemy.boss else 2), Color(0.04, 0.05, 0.055, 0.38))
 	var reaction: Dictionary = impacts.reaction_pose(int(enemy.id))
 	_canvas.draw_set_transform(point + Vector2(reaction.offset), reaction.rotation,
-		Vector2(float(config.pixelScale) * float(state.facing), config.pixelScale) * Vector2(reaction.scale))
+		Vector2(float(config.pixelScale) * float(state.facing), float(config.pixelScale) / floor_y) * Vector2(reaction.scale))
 	var texture: Texture2D = _assets.texture(config.assetId)
 	var chilled: bool = float(enemy.get("chillUntil", 0)) > float(_model.run.elapsed)
 	var burning: bool = float(enemy.get("burnUntil", 0)) > float(_model.run.elapsed)
@@ -720,7 +769,12 @@ func _draw_attack_effects(over: bool) -> void:
 		if not fx.active:
 			continue
 		var alpha: float = clampf(float(fx.life) / float(fx.maxLife), 0, 1)
-		if fx.kind == "beam" and over:
+		if fx.kind == "beam" and not over and elevation > 0:
+			var start := Vector2(fx.x, fx.y + 19 * elevation)
+			var stop := Vector2(fx.endX, fx.endY + 19 * elevation)
+			_canvas.draw_line(start, stop, Color(Color(fx.color), alpha * 0.26), float(fx.width) + 8)
+			_canvas.draw_circle(stop, 11, Color(Color(fx.color), alpha * 0.22))
+		elif fx.kind == "beam" and over:
 			var from := Vector2(fx.x, fx.y)
 			var to := Vector2(fx.endX, fx.endY)
 			var glow: float = 0.06 if _model.save.settings.flashes == "off" else 0.28
@@ -760,6 +814,12 @@ func _draw_attack_effects(over: bool) -> void:
 		_paint_polygon(fill, Color(0.639, 0.804, 0.69, 0.2))
 		if path.size() > 1:
 			_canvas.draw_polyline(path, Color(0.718, 0.894, 0.773, 0.9), 3)
+			if elevation > 0:
+				var raised := PackedVector2Array()
+				for i: int in range(path.size()):
+					var part: float = float(i) / maxi(1, path.size()-1)
+					raised.append(path[i] - Vector2(0, elevation * (8 + 21 * sin(part * PI))))
+				_canvas.draw_polyline(raised, Color("def8cfb0"), 2)
 		var leading: PackedVector2Array = _slash_path(center, float(attack.range) - 4,
 			end - 0.15 * float(attack.sweepSign), end)
 		_canvas.draw_polyline(leading, Color("edffdc"), 1)
@@ -952,6 +1012,41 @@ func _update_shells(delta: float) -> void:
 		shell.angle += float(shell.spin) * delta
 
 
+func _sync_pillars(player: Dictionary) -> void:
+	var blocks: Array[Rect2] = _model.station.blocks
+	while _pillars.size() < blocks.size():
+		var r: Rect2 = blocks[_pillars.size()]
+		var pillar := DrawLayer.new()
+		pillar.position = Vector2(r.get_center().x, r.end.y)
+		pillar.paint = _paint_pillar.bind(r)
+		pillar.material = StationPaint.ART.prop_material
+		_depth_root.add_child(pillar)
+		_pillars.append(pillar)
+	for i: int in range(blocks.size()):
+		var r := blocks[i]
+		var pillar := _pillars[i]
+		pillar.visible = visible_world.grow(100).intersects(r)
+		if not pillar.visible:
+			continue
+		if pillar.get_meta("height", -1.0) != elevation:
+			pillar.set_meta("height", elevation)
+			pillar.queue_redraw()
+		var edge := Rect2(r.position - Vector2(18, 62*elevation), Vector2(r.size.x+36, 62*elevation+5))
+		var covered: bool = edge.has_point(Vector2(player.x, player.y))
+		for enemy: Dictionary in _occlusion_enemies:
+			if edge.has_point(Vector2(enemy.x, enemy.y)):
+				covered = true
+				break
+		pillar.modulate.a = 0.34 if covered else 1.0
+
+
+func _paint_pillar(canvas: CanvasItem, rect: Rect2) -> void:
+	var part: String = "crate" if rect.get_center().y < 1800 else "generator" if rect.get_center().x < 1150 else "barricade"
+	var size := rect.size + Vector2(10, 8 + elevation * 55)
+	canvas.draw_texture_rect_region(StationPaint.ART.prop_texture, Rect2(Vector2(-size.x/2, 3-size.y),size),
+		StationPaint.ART.prop_regions[part])
+
+
 func _sync_depth_visuals(active_ids: Dictionary) -> void:
 	if map_scene.art_profile != null:
 		for item: Dictionary in _model.interactives:
@@ -965,6 +1060,7 @@ func _sync_depth_visuals(active_ids: Dictionary) -> void:
 				_depth_root.add_child(visual)
 				_interactive_visuals[item.id] = visual
 			visual.subject = item
+			visual.scale.y = 1.0 / floor_y
 			visual.position = Vector2(item.x, float(item.y) + float(item.get("solidRadius", 12)))
 			visual.visible = bool(item.active) and _visible(item.x, item.y, 60)
 			visual.queue_redraw()
@@ -993,7 +1089,8 @@ func _sync_depth_visuals(active_ids: Dictionary) -> void:
 		var revision: int = int(state.frame) + (256 if float(state.facing) < 0 else 0) + (512 if float(enemy.hitFlash) > 0 else 0) + (1024 if float(enemy.get("chillUntil", 0)) > float(_model.run.elapsed) else 0)
 		revision += 2048 if float(enemy.get("burnUntil", 0)) > float(_model.run.elapsed) else 0
 		revision += 4096 if impacts.reactions.has(enemy.id) else 0
-		if actor.revision != revision or impacts.reactions.has(enemy.id):
+		if actor.revision != revision or actor.get_meta("plane", 0.0) != floor_y or impacts.reactions.has(enemy.id):
+			actor.set_meta("plane", floor_y)
 			actor.revision = revision
 			actor.queue_redraw()
 	var towers: Dictionary = {}
@@ -1007,6 +1104,7 @@ func _sync_depth_visuals(active_ids: Dictionary) -> void:
 			_structure_visuals[tower.id] = actor
 		actor.subject = tower
 		actor.position = Vector2(tower.x, tower.y)
+		actor.scale.y = 1.0 / floor_y
 		actor.queue_redraw()
 	for id: Variant in _structure_visuals.keys():
 		if not towers.has(id):

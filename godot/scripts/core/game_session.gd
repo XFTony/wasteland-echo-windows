@@ -229,6 +229,8 @@ func _toggle(key: String) -> void:
 	elif key == "gamepadDeadzone":
 		var value: float = float(settings.gamepadDeadzone)
 		settings.gamepadDeadzone = 0.18 if value < 0.15 else 0.28 if value < 0.23 else 0.12
+	elif key == "obliqueView":
+		settings[key] = not settings.get(key, true)
 	elif key == "reducedMotion":
 		settings[key] = not bool(settings.get(key, false))
 	elif settings.get(key) is bool:

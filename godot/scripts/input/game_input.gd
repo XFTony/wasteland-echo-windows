@@ -99,7 +99,7 @@ func sample(model: RunSimulation, world: WorldView, pointer: Vector2) -> Diction
 		var stick: Vector2 = _deadzone(Vector2(Input.get_joy_axis(device, JOY_AXIS_RIGHT_X),
 			Input.get_joy_axis(device, JOY_AXIS_RIGHT_Y)), deadzone)
 		if stick.length_squared() > 0.0001:
-			aim = stick
+			aim = world.unproject_stick(stick)
 			aim_active = true
 		firing = firing or Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > 0.28 or Input.is_joy_button_pressed(device, JOY_BUTTON_RIGHT_SHOULDER) or Input.is_joy_button_pressed(device, JOY_BUTTON_X)
 	return {"moveX": x, "moveY": y, "aimX": aim.x, "aimY": aim.y,

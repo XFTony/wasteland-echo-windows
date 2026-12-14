@@ -217,6 +217,10 @@ func _test_menu_settings(game: Node, session: GameSession) -> void:
 		_check(session.page == GameSession.Page.SETTINGS and _action(menu, "adjust:music:1") != null,
 			"%s home opens the audio and display settings" % dimensions)
 		await _snapshot("front-settings-%d" % dimensions.y)
+		await _click_action(menu, "toggle:obliqueView")
+		_check(not session.save_data.settings.obliqueView, "flat view selection")
+		await _click_action(menu, "toggle:obliqueView")
+		_check(session.save_data.settings.obliqueView, "restore oblique projection")
 		var tab: RadioButton = _action(menu, "settingsSection:assists")
 		var tab_position: Vector2 = tab.position if tab != null else Vector2.ZERO
 		await _click_action(menu, "settingsSection:assists")
