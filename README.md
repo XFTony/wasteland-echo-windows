@@ -31,6 +31,10 @@ Windows · 精细像素 · 俯视角生存射击
 
 ## 双模式试玩
 
+默认使用斜俯视镜头，可在设置的音频与画面页切换。供电室后左转挑战精英泵房，也可直接向下继续主线。[投影、武器互动与路线说明](docs/design/oblique-stations.md)
+
+![泵房岔口](docs/screenshots/oblique/fork.png)
+
 作战部署右上角可切换无限模式和关卡模式。[六室路线、三战区攻势与 20 件武器的特性](docs/design/underground-stations.md)
 
 ## 营地整备
@@ -94,7 +98,7 @@ cd wasteland-echo-windows
 <details>
 <summary>本机已有的 Windows 内部试玩包</summary>
 
-双模式试玩包位于 `output/station/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动地下中继站试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
+双模式试玩包位于 `output/oblique/windows/WastelandEcho.exe`。先正常退出旧游戏，再双击根目录的 `启动斜俯视试玩版.cmd`。玩法与调研记录见[流派与余火交易站](docs/design/build-paths-and-field-market.md)。该目录是本地构建产物，不包含在 GitHub 的源码下载中。
 
 Windows 安装器、便携包及校验值待发布验收后统一放入 [Releases](https://github.com/XFTony/wasteland-echo-windows/releases)。源码 ZIP 不是可直接运行的游戏安装包。
 
