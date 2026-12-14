@@ -25,6 +25,7 @@ var _sample_elapsed: float = -1.0
 var _illustrated_bob: float = 0.0
 var _recoil_offset: float = 0.0
 var _attack_extension: float = 0.0
+var floor_y: float = 1.0
 var reduced_motion: bool = false
 var stride_weight: float = 0.0
 var landed: bool = false
@@ -128,7 +129,7 @@ func _draw() -> void:
 
 
 func _draw_scarf() -> void:
-	var root := Vector2(-10 * facing, -21) * pixel_scale
+	var root := Vector2(-10 * facing, -21 / floor_y) * pixel_scale
 	var wind: float = 0.0 if reduced_motion else stride_weight
 	var tail := Vector2(-facing, 0.6).lerp(-travel, wind * 0.54)
 	var last: Vector2 = root
@@ -155,7 +156,7 @@ func _draw_body(texture: Texture2D, frame: int, rows: int) -> void:
 	if texture == null:
 		return
 	var rise: float = _breath * 0.022 if combat_view else 0.0
-	draw_set_transform(Vector2.ZERO, 0, Vector2(pixel_scale * facing, pixel_scale * (1.0 + rise)))
+	draw_set_transform(Vector2.ZERO, 0, Vector2(pixel_scale * facing, pixel_scale * (1.0 + rise) / floor_y))
 	draw_texture_rect_region(texture, Rect2(-32, -56, 64, rows), Rect2(frame * 64, 0, 64, rows))
 
 
@@ -190,8 +191,8 @@ func _draw_illustrated() -> void:
 	var texture: Texture2D = _assets.texture(id)
 	if texture == null:
 		return
-	var height: float = 76 if combat_view else 54 * pixel_scale
-	var width: float = height * texture.get_width() / float(texture.get_height())
+	var height: float = 76 / floor_y if combat_view else 54 * pixel_scale
+	var width: float = height * floor_y * texture.get_width() / float(texture.get_height())
 	var bob: float = _illustrated_bob if combat_view else 0.0
 	draw_set_transform(Vector2.ZERO, 0, Vector2(-1 if combat_view and cos(aim_angle) < -0.2 else 1, 1))
 	var bounds := Rect2(-width / 2, -height * 0.86 + bob, width, height)

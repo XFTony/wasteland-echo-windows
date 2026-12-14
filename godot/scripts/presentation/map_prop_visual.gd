@@ -12,6 +12,7 @@ var roof_opacity: float = 1.0
 var _texture: Texture2D
 var _region: Rect2
 var _size: Vector2
+var _original_height: float
 var _height: float
 var _vertical_vehicle: bool = false
 var _fonts := UiFonts.new()
@@ -24,7 +25,8 @@ func configure(source: MapObstacle, style: MapArtProfile) -> void:
 	_size = Vector2(data.w, data.h)
 	base_rect = Rect2(data.x, data.y, data.w, data.h)
 	position = Vector2(float(data.x) + float(data.w) / 2, float(data.y) + float(data.h))
-	_height = profile.height_for(data)
+	_original_height = profile.height_for(data)
+	_height = _original_height
 	_vertical_vehicle = data.kind in ["railcar", "container"] and _size.y > _size.x * 1.3
 	visual_rect = Rect2(float(data.x), float(data.y) - _height, float(data.w), float(data.h) + _height)
 	var key: String = profile.prop_key(data)
@@ -47,6 +49,14 @@ func configure(source: MapObstacle, style: MapArtProfile) -> void:
 	labels.paint = _paint_label
 	add_child(labels)
 	queue_redraw()
+
+
+func project(floor_y: float) -> void:
+	var projected: float = _original_height / floor_y
+	if not is_equal_approx(_height, projected):
+		_height = projected
+		visual_rect = Rect2(base_rect.position - Vector2(0, _height), base_rect.size + Vector2(0, _height))
+		queue_redraw()
 
 
 func update_occlusion(player: Dictionary, nearby_enemies: Array[Dictionary], view: Rect2) -> void:
