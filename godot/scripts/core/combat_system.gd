@@ -106,7 +106,9 @@ func commit_attack(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y
 		"muzzleX": compact.get("muzzleX"), "muzzleY": compact.get("muzzleY"),
 		"gripX": compact.get("anchorX"), "gripY": compact.get("anchorY")})
 	if mechanic.get("signature", false):
-		model.push_event("signature", {"id": weapon.id, "x": player.x, "y": player.y, "angle": atan2(aim_y, aim_x)})
+		model.push_event("signature", {"id": weapon.id, "x": player.x, "y": player.y,
+			"tip": Vector2(compact.get("muzzleX", player.x + aim_x * 22), compact.get("muzzleY", player.y + aim_y * 22)),
+			"angle": atan2(aim_y, aim_x)})
 	var path: String = str(mechanic.get("buildPath", ""))
 	if not path.is_empty() and spawned > 0:
 		model.push_event("buildStrike", {"path": path, "color": BuildPaths.PATHS[path].color,
@@ -298,10 +300,22 @@ func update_projectiles(model: RunSimulation, delta: float) -> void:
 				float(item.radius) + float(projectile.radius))
 			if is_finite(contact):
 				_contacts.append({"interactive": item, "time": contact, "order": _contacts.size()})
+		if model.station != null and model.station.vents_active() and projectile.get("weaponId") in ["frost_projector", "slag_launcher"]:
+			var valve: Vector2 = model.station.valve()
+			var hit: float = GeometryRules.segment_circle_time(x, y, dx, dy, valve.x, valve.y, 35)
+			if hit < wall_time:
+				_contacts.append({"valve": true, "time": hit, "order": _contacts.size()})
 		_contacts.sort_custom(_contact_before)
 		for contact: Dictionary in _contacts:
 			if not projectile.active:
 				break
+			if contact.has("valve"):
+				if projectile.weaponId == "slag_launcher":
+					model.weapons.detonate(model, projectile, x + dx * contact.time, y + dy * contact.time)
+					model.projectile_pool.release(projectile)
+					break
+				model.station.close_valve(model, "冷凝封阀")
+				continue
 			var hx: float = x + dx * float(contact.time)
 			var hy: float = y + dy * float(contact.time)
 			if bool(contact.get("wall", false)):

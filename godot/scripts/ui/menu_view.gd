@@ -427,8 +427,13 @@ func _station_brief(rect: Rect2, small: bool) -> void:
 		var tile := Rect2(at - Vector2(66, 24), Vector2(132, 48))
 		RadioPaint.surface(self, tile, false, true, false, Color("853e26") if i == 5 else Color("37392a"))
 		fonts.fit(self, "%02d  %s" % [i + 1, RunSimulation.Station.NAMES[i]], at, 15, 120, RadioPaint.WHITE, "center", 900)
+	var fork := sheet.position + Vector2(sheet.size.x * 0.82, sheet.size.y * 0.41)
+	var branch := Vector2(sheet.get_center().x, fork.y)
+	draw_dashed_line(fork, branch, RadioPaint.ORANGE, 2, 5)
+	draw_rect(Rect2(branch - Vector2(64, 13), Vector2(128, 26)), Color("8b442b"))
+	fonts.fit(self, "精英泵房 · 密藏", branch, 13, 119, RadioPaint.PAPER_LIGHT, "center", 900)
 	for i: int in range(3):
-		var line: String = ["清场领奖开闸，沿箭头前进，避开橙色泄压带。", "站圈供电 4 秒，医务室选择急救或增伤。", "击败总控室首领及守卫通关 · 双武器接力"][i]
+		var line: String = ["踩黄铜阀停汽 5 秒，避开橙色泄压带。", "供电 4 秒后，下行去医务室，左转挑战精英泵房。", "泵房密藏加生命和护盾 · 总控室巨像残血过载"][i]
 		fonts.fit(self, line, p + Vector2(0, sheet.size.y * (0.71 + i * 0.095)), 14 if small else 17,
 			sheet.size.x - 46, RadioPaint.INK, "left", 700)
 

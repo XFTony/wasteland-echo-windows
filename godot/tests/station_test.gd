@@ -21,7 +21,7 @@ func snap(label: String) -> void:
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
-	var path := ProjectSettings.globalize_path("res://../output/station/screens/")
+	var path := ProjectSettings.globalize_path("res://../output/oblique/screens/")
 	DirAccess.make_dir_recursive_absolute(path)
 	root.get_texture().get_image().save_png(path + label + ".png")
 
@@ -40,6 +40,7 @@ func _run() -> void:
 		visual = false
 	if not movie:
 		test_arsenal(session)
+		await test_valves(game, session)
 		await test_districts(game, session)
 	session.action("start")
 	await snap("open")
@@ -60,6 +61,13 @@ func _run() -> void:
 		var world: WorldView = game.get("world")
 		var route := model.station
 		check(route != null and model.run.mapId == "underground", "mode")
+		check(is_equal_approx(world.floor_y, CombatViewRules.STATION_Y), "station projection")
+		for n: int in range(8):
+			var vector := Vector2.from_angle(n * TAU / 8) * 216
+			var point: Vector2 = route.center(0) + vector
+			check(world.screen_to_world(world.to_global(point)).distance_to(point) < 0.01, "station aim round trip")
+			var stick := world.unproject_stick(vector.normalized())
+			check((stick * Vector2(1,world.floor_y)).normalized().dot(vector.normalized()) > 0.9999, "stick projection")
 		model.relay.automatic = true
 		var player: Dictionary = model.run.player
 		var captured: Dictionary = {}
@@ -80,6 +88,15 @@ func _run() -> void:
 				dest.x += -130 if seed_value == 728 else 130
 			elif route.index != 2 and at.distance_to(dest) < 155:
 				dest += Vector2.from_angle(model.run.elapsed * 1.7) * 102
+			if route.index == 2 and route.cleared and seed_value == 728:
+				if route.pump == route.Pump.UNVISITED:
+					dest = route.JUNCTION if at.y < 1755 else route.PUMP.get_center()
+				elif route.pump == route.Pump.SEALED:
+					dest = route.PUMP.get_center() + Vector2.from_angle(model.run.elapsed * 2.3) * 72
+				elif route.pump == route.Pump.OPEN:
+					dest = Vector2(at.x, 1760) if absf(at.y - 1760) > 4 else route.CACHE.get_center()
+				elif at.x < 2908:
+					dest = route.JUNCTION
 			var move := at.direction_to(dest)
 			model.set_input({"moveX": move.x, "moveY": move.y})
 			model.tick(1.0/30)
@@ -95,7 +112,20 @@ func _run() -> void:
 			if visual:
 				world.consume(events)
 				world.synchronize()
+				if route.index == 2 and route.cleared and seed_value == 728:
+					if at.distance_to(route.JUNCTION) < 35 and not captured.has("fork"):
+						captured["fork"] = true
+						await snap("fork")
+					if route.pump == route.Pump.SEALED and at.x < 2180 and not captured.has("elite"):
+						captured["elite"] = true
+						await snap("elite")
+					if route.pump == route.Pump.OPEN and at.x < 1630 and not captured.has("cache"):
+						captured["cache"] = true
+						await snap("cache")
 				var key := str(route.index) + ("-clear" if route.cleared else "-fight")
+				if route.strike_left > 0 and not captured.has("overload"):
+					captured["overload"] = true
+					await snap("overload")
 				if route.vents_active() and not captured.has("vent") and seed_value == 728:
 					captured["vent"] = true
 					await snap("vent")
@@ -108,6 +138,7 @@ func _run() -> void:
 			if tick % 300 == 0:
 				await process_frame
 		print("route ", seed_value, " ", route.index, " ", model.run.result, " ", player.hp, " ", player.x, " ", player.y, " ", model.enemies.size(), " ", model.run.elapsed)
+		check(route.pump == (route.Pump.LOOTED if seed_value == 728 else route.Pump.UNVISITED), "optional pump path")
 		check(model.relay.draft == 4, "one secondary and three chips")
 		check(model.field_operation.phase == FieldOperation.Phase.DISABLED, "no outdoor objective")
 		check(model.run.result == "win", "complete route " + str(seed_value))
@@ -143,12 +174,34 @@ func test_arsenal(session: GameSession) -> void:
 		sim.fire_weapon(1, 0)
 		var events: Array[Dictionary] = sim.drain_events()
 		check(events.any(func(event: Dictionary) -> bool: return event.type == "signature" and event.id == id), "special " + id)
+		if id == "shock_hammer":
+			sim.release_entities()
+			sim.station.index = 5
+			p.x = sim.station.center(5).x
+			p.y = sim.station.center(5).y
+			var giant: Dictionary = sim.spawn_enemy("iron_colossus",p.x+215,p.y)
+			giant.hp = giant.maxHp * 0.4
+			sim.station.tick(sim, 0.03)
+			check(sim.station.strike_left > 0, "overload locks a ground target")
+			sim.station.close_valve(sim, "测试")
+			check(sim.station.strike_left == 0 and sim.station.vent_lock > 0, "valve cancels overload")
 		if id == "saw_disc":
 			check(sim.projectiles[0].bounces >= 4, "disc bounce")
 		if id == "slag_launcher":
 			check(sim.projectiles[0].blastRadius > 90, "blast area")
 		check(sim.obstacles.has(sim.station.door), "gate initially closed")
 		if id == "scrap_pistol":
+			var station := sim.station
+			station.index = 1
+			station.vent_time = 3.55
+			var hp: float = p.hp
+			p.x = station.valve().x
+			p.y = station.valve().y
+			station.tick(sim, 0.05)
+			check(station.vent_lock > 4 and station.vent_time == 0 and p.hp == hp, "valve interrupts pressure")
+			station.index = 0
+			p.x = station.center(0).x
+			p.y = station.center(0).y
 			var start: Vector2 = sim.station.center(0)
 			for i: int in range(100):
 				sim._move_player(p, 6, 0)
@@ -186,4 +239,48 @@ func test_districts(game: Node, session: GameSession) -> void:
 		check(sim.district.paths.is_empty(), "defeat cancels warning " + id)
 	game.call("_return_to_menu")
 	session.save_data.selectedMap = "echo_district"
+	await process_frame
+
+
+func test_valves(game: Node, session: GameSession) -> void:
+	session.station = true
+	for id: String in ["frost_projector","prism_laser","shock_hammer","slag_launcher"]:
+		game.call("_start_run", {"seed": 728, "weaponId": id})
+		var sim: RunSimulation = game.get("simulation")
+		var world: WorldView = game.get("world")
+		var p: Dictionary = sim.run.player
+		sim.release_entities()
+		sim.station.index = 1
+		var v := sim.station.valve()
+		p.x = v.x + 86
+		p.y = v.y
+		sim.station.enter(sim)
+		sim.station.vent_time = 2.41
+		sim.release_entities()
+		sim.rebuild_enemy_grid()
+		sim.run.elapsed = 5
+		p.lastAimX = -1.0
+		p.lastAimY = 0.0
+		p.compactFacing = -1.0
+		sim.fire_weapon(-1,0)
+		for frame: int in range(22):
+			sim.run.elapsed += 0.025
+			sim.weapons.update(sim,0.025)
+			sim.combat.update_projectiles(sim,0.025)
+			world.consume(sim.drain_events())
+			world.synchronize()
+			if visual and frame == (10 if id == "shock_hammer" else 5 if id == "slag_launcher" else 1):
+				await snap("fx-" + id)
+		if id == "slag_launcher":
+			check(sim.run.explosions == 1, "one explosion on valve contact")
+		check(sim.station.vent_lock > 0, "remote valve " + id)
+		var block: Rect2 = sim.station.blocks[0]
+		p.x = block.get_center().x
+		p.y = block.position.y - 14
+		world.synchronize()
+		check(world._pillars[0].modulate.a < 0.5, "occlusion " + id)
+		if id == "shock_hammer":
+			await snap("occlusion")
+	session.station = false
+	game.call("_return_to_menu")
 	await process_frame

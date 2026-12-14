@@ -229,7 +229,7 @@ func _test_viewports() -> void:
 			model.run.player.x = point.x
 			model.run.player.y = point.y
 			world.synchronize()
-			_check(world.visible_world.size.is_equal_approx(Vector2(1280, 720)), "same battlefield at " + str(dimensions))
+			_check(world.visible_world.size.is_equal_approx(Vector2(1280, 720 / CombatViewRules.FIELD_Y)), "same battlefield at " + str(dimensions))
 			var screen_point: Vector2 = world.to_global(point)
 			_check(world.screen_to_world(screen_point).is_equal_approx(point), "pointer roundtrip at " + str(dimensions))
 			for index: int in range(16):
@@ -240,6 +240,11 @@ func _test_viewports() -> void:
 		model.run.player.y = 1536
 		world.synchronize()
 		_check(world.screen_to_world(Vector2.ZERO).is_equal_approx(world.camera_position), "border pointer clamps to battlefield at " + str(dimensions))
+		model.save.settings.obliqueView = false
+		world.synchronize()
+		_check(world.visible_world.size.is_equal_approx(Vector2(1280,720)), "flat view fallback")
+		model.save.settings.obliqueView = true
+		world.synchronize()
 		await _snapshot("battlefield-%dx%d" % [dimensions.x, dimensions.y])
 	root.size = Vector2i(1280, 720)
 	await process_frame

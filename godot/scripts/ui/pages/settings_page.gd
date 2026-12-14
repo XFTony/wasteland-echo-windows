@@ -10,7 +10,7 @@ const OPTIONS: Dictionary = {
 	"uiScale": ["界面缩放", "range"], "showFps": ["性能信息", "switch"],
 	"screenShake": ["屏幕抖动", "cycle"], "flashes": ["闪光强度", "cycle"],
 	"introAnimation": ["启动动画", "switch"], "replayStartup": ["启动画面", "replay"],
-	"reducedMotion": ["减少动态", "switch"],
+	"reducedMotion": ["减少动态", "switch"], "obliqueView": ["斜俯视镜头", "switch"],
 	"autoAim": ["自动瞄准", "switch"], "autoFire": ["自动开火", "switch"],
 	"showControlHints": ["控制提示", "switch"], "gamepadEnabled": ["手柄输入", "switch"],
 	"gamepadVibration": ["手柄震动", "switch"], "gamepadDeadzone": ["摇杆死区", "cycle"],
@@ -24,7 +24,7 @@ const OPTIONS: Dictionary = {
 }
 const COLUMNS: Array = [
 	[
-		[["音频", ["music", "sfx"]], ["显示", ["uiScale", "showFps"]]],
+		[["音频", ["music", "sfx"]], ["显示", ["uiScale", "showFps", "obliqueView"]]],
 		[["战斗动效", ["screenShake", "flashes"]], ["启动", ["introAnimation", "replayStartup"]]],
 	],
 	[
@@ -232,7 +232,7 @@ static func _value(view: MenuView, key: String) -> String:
 	var settings: Dictionary = view.session.save_data.settings
 	if key == "replayStartup":
 		return "重播"
-	var value: Variant = settings.get(key, false)
+	var value: Variant = settings.get(key, key == "obliqueView")
 	if key in ["music", "sfx", "uiScale"]:
 		return "静音" if bool(settings.get(key + "Muted", false)) else "%d%%" % roundi(float(value) * 100)
 	if key == "gamepadDeadzone":

@@ -152,6 +152,11 @@ func fire(model: RunSimulation, weapon: Dictionary, aim_x: float, aim_y: float,
 				WeaponRules.target_range(weapon, player), hit_source,
 				1 + int(weapon.pierce) + int(player.pierceBonus) + int(mechanic.pierceBonus),
 				2 + minf(6, float(player.projectileRadiusBonus) + float(mechanic.radiusBonus)) / 2)
+			if model.station != null and model.station.vents_active():
+				var start := Vector2(trace.x, trace.y)
+				var endpoint := Vector2(trace.endX, trace.endY)
+				var closest: Vector2 = Geometry2D.get_closest_point_to_segment(model.station.valve(), start, endpoint)
+				model.station.interrupt(model, closest, 0, "光束断路")
 			trace.merge({"color": attack_color, "width": 4 + (2 if mechanic.get("signature", false) else 0) + minf(6, float(player.projectileRadiusBonus)) + (3 if path == "energy" else 0),
 				"life": 0.105, "maxLife": 0.105}, true)
 			effect(model, "beam", trace)
@@ -229,6 +234,8 @@ func detonate(model: RunSimulation, projectile: Dictionary, x: float, y: float) 
 	var radius: float = float(projectile.blastRadius)
 	if radius <= 0:
 		return
+	if model.station != null and projectile.weaponId == "slag_launcher":
+		model.station.interrupt(model, Vector2(x,y), radius, "爆压关阀")
 	var hit_source: Dictionary = projectile.duplicate()
 	hit_source.hitX = x
 	hit_source.hitY = y
@@ -326,6 +333,8 @@ func update(model: RunSimulation, delta: float = 1.0 / 60) -> void:
 			var reach: float = maxf(0, float(attack.offset) * wall - 4) if is_finite(wall) else float(attack.offset)
 			attack.x = float(player.x) + float(attack.aimX) * reach
 			attack.y = float(player.y) + float(attack.aimY) * reach
+			if model.station != null:
+				model.station.interrupt(model, Vector2(attack.x, attack.y), attack.radius, "震击关阀")
 			model.push_event("weaponImpact", {"kind": "slam", "x": attack.x, "y": attack.y,
 				"radius": attack.radius, "weaponId": attack.weaponId})
 		var previous: float = clampf((float(attack.previousAge) - float(attack.windup)) / float(attack.activeTime), 0, 1)

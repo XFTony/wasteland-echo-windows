@@ -315,6 +315,7 @@ func _close_pause_settings() -> void:
 	_pause_settings_open = false
 	controls.reset()
 	menu.hide()
+	world.synchronize()
 	battle.show()
 	battle.refresh()
 

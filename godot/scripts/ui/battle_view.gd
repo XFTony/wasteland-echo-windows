@@ -352,6 +352,8 @@ func _draw_hud(view_width: float) -> void:
 	var objective: String = "连续生存 · 首领击败 %d" % run.bossesDefeated if run.endless else "前往撤离区" if run.extraction.active else "最终攻势" if run.get("finalWaveAnnounced", false) else str(model.catalog.parameters("modes", run.modeId).objective)
 	if model.station != null:
 		objective = RunSimulation.Station.NAMES[model.station.index]
+		if model.station.index == 2 and model.station.cleared:
+			objective = "泵房支线" if model.station.pump != RunSimulation.Station.Pump.UNVISITED else "检修岔口"
 	fonts.text(self, objective, Vector2(view_width / 2, 55), 11, RadioPaint.MUTED, "center", 900)
 	var wave_notice: Dictionary = run.get("waveNotice", {})
 	if (_wave_notice_visible() and int(run.activeBosses) == 0
@@ -379,10 +381,27 @@ func _draw_hud(view_width: float) -> void:
 		break
 
 
+func _route_strip(route: RunSimulation.Station) -> void:
+	var base := Vector2(14, 170)
+	RadioPaint.surface(self, Rect2(base, Vector2(270, 39)))
+	for i: int in range(6):
+		var c: Vector2 = base + Vector2(19 + i * 31, 19)
+		var done: bool = i < route.index or (route.index == i and route.cleared)
+		if i < 5:
+			draw_line(c, c + Vector2(31, 0), RadioPaint.COPPER if done else Color("574e3d"), 2)
+		draw_circle(c, 11, RadioPaint.PAPER if i == route.index else Color("42533d") if done else Color("171914"))
+		fonts.text(self, str(i + 1), c, 11, RadioPaint.INK if i == route.index else RadioPaint.PAPER, "center", 900)
+	var note: String = ["泵房支线", "精英战", "藏室已开", "密藏已取"][route.pump]
+	if route.index > 2 and route.pump != RunSimulation.Station.Pump.LOOTED:
+		note = "主线"
+	fonts.fit(self, note, base + Vector2(258, 19), 12, 72, RadioPaint.GOLD, "right", 800)
+
+
 func _draw_running_hints() -> void:
 	var run: Dictionary = model.run
 	var settings: Dictionary = model.save.settings
 	if model.station != null:
+		_route_strip(model.station)
 		var order := Rect2(14, 116, 270, 50)
 		RadioPaint.surface(self, order, true)
 		fonts.fit(self, model.station.goal(), order.get_center(), 16, 245, RadioPaint.INK, "center", 900)
